@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Modal, StyleSheet, Image, ActivityIndicator, Platform } from "react-native";
+import { View, Modal, StyleSheet, Image, ActivityIndicator, Platform } from "react-native";
+import { WalletText as Text } from "../../components/WalletTypography";
+import { quiet } from "../../components/quietTheme";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
-import { Page, Field, Button, Choices, ui } from "../../components/WalletUi";
+import { Page, Field, Button, Choices, Section, ui } from "../../components/WalletUi";
 import BarcodeRenderer from "../../components/BarcodeRenderer";
 import BrandPicker from "../../components/BrandPicker";
 import { prepareCatalogueForm } from "../../utils/catalogueForm";
@@ -155,7 +157,7 @@ export default function AddCouponScreen({ navigation, route }) {
   // Drafts store UTC ISO timestamps; show them in the device's local time.
   const draftSavedAt = toDate(draft?.savedAt)?.toLocaleString("ko-KR");
   return <Page title={id ? "쿠폰 수정" : "쿠폰·이벤트 등록"} navigation={navigation}>
-    {!ready && !error && <ActivityIndicator color="#6366F1" />}
+    {!ready && !error && <ActivityIndicator color={quiet.primary} />}
     {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
     {draft && <View style={ui.card}>
       <Text style={ui.note}>저장하지 못한 입력 초안이 있습니다.{draftSavedAt ? ` (${draftSavedAt} 저장)` : ""}</Text>
@@ -163,14 +165,19 @@ export default function AddCouponScreen({ navigation, route }) {
         setForm({ ...initialForm(), ...draft.form }); setRevision(draft.revision || 0); setDirty(true); setDraft(null);
       }} />
     </View>}
+    <Section title="등록 종류">
     <Choices options={[["voucher", "정적 쿠폰"], ["external", "앱 결제 이벤트"]]} value={form.kind} onChange={(value) => change("kind", value)} disabled={busy || !ready} />
     {form.kind === "external" && <Text style={ui.note}>결제·멤버십 바코드는 원래 앱에서 확인하세요. 여기에는 이벤트 조건과 안내 페이지를 보관하며, 결제나 사용 여부를 자동으로 확인하지 않습니다.</Text>}
+    </Section>
+    <Section title="빠른 입력">
     <View style={ui.row}>
       {form.kind === "voucher" && <Button label="바코드 스캔" secondary onPress={openScanner} disabled={busy || !ready} />}
       <Button label="텍스트 분석" secondary onPress={() => setSmart(true)} disabled={busy || !ready} />
       <Button label={processing ? "이미지 인식 중..." : "이미지 보관·인식"} secondary onPress={pickImage} disabled={busy || processing || !ready} />
     </View>
+    </Section>
     <BrandPicker form={form} onChange={changeFields} uid={uid} disabled={busy || processing || !ready} />
+    <Section title="쿠폰 정보">
     <Field label="브랜드·상품명 / 이벤트명" value={form.brand} onChangeText={(v) => change("brand", v)} maxLength={200} editable={ready && !busy} />
     {form.kind === "voucher" && <>
       <Text style={ui.label}>바코드 종류</Text>
@@ -184,15 +191,20 @@ export default function AddCouponScreen({ navigation, route }) {
       <Choices options={Object.entries(PROVIDERS).map(([key, p]) => [key, p.label])} value={form.provider}
         onChange={(provider) => changeFields({ provider, sourceUrl: PROVIDERS[provider].url })} disabled={busy || !ready} />
     </>}
+    </Section>
+    <Section title="만료일">
     <Field label="만료일 (YYYY-MM-DD)" value={form.expiryDay} onChangeText={(v) => change("expiryDay", v)} placeholder="2026-12-31" maxLength={10} editable={ready && !busy} />
     <Text style={remaining !== null && remaining < 0 ? ui.error : ui.note}>{remaining === null ? (form.expiryDay ? "유효한 날짜를 입력해 주세요." : "쿠폰에 적힌 만료일을 입력하거나 아래에서 선택해 주세요.") : remaining < 0 ? "이미 만료된 쿠폰입니다. 보관 목적으로 저장할 수 있습니다." : remaining === 0 ? "오늘 만료" : `D-${remaining}`}</Text>
     <View style={ui.row}>{[7, 30, 90, 365].map((days) => <Button key={days} label={`+${days}일`} secondary disabled={busy || !ready}
       onPress={() => { const d = new Date(); d.setDate(d.getDate() + days); change("expiryDay", toDay(d)); }} />)}</View>
+    </Section>
+    <Section title="이용 안내·원본">
     <Field label="이용 조건·메모" value={form.conditions} onChangeText={(v) => change("conditions", v)} multiline maxLength={5000} editable={ready && !busy} />
     <Field label="공식 안내 페이지 (https)" value={form.sourceUrl} onChangeText={(v) => change("sourceUrl", v)} autoCapitalize="none" autoCorrect={false} editable={ready && !busy} />
     {preview && <View style={ui.card}><Image source={{ uri: preview }} resizeMode="contain" style={{ height: 300, width: "100%" }} /><Text style={ui.note}>선택한 원본은 이 기기에 보관됐습니다. 저장 후 클라우드 업로드 결과를 확인해 주세요.</Text>
       <Button label="첨부 해제 (보관된 원본 유지)" secondary disabled={busy} onPress={() => change("image", null)} /></View>}
     {!!form.image && !preview && <Text style={ui.note}>원본 미리보기를 불러오지 못했습니다. 첨부 참조는 유지됩니다.</Text>}
+    </Section>
     {!!saveError && <Text accessibilityRole="alert" style={ui.error}>{saveError}</Text>}
     <Button label={busy ? "저장 중..." : id ? "변경 저장" : "등록하기"} onPress={save} disabled={busy || processing || !ready} />
     <Text style={ui.note}>미완성 입력은 계정별로 이 기기에 임시 저장됩니다. 기기 분실·앱 삭제에 대비하려면 보관·복원에서 JSON 백업을 외부에 저장해 주세요.</Text>

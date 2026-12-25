@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Linking, StyleSheet } from "react-native";
+import { View, TouchableOpacity, Linking, StyleSheet } from "react-native";
+import { WalletText as Text } from "./WalletTypography";
+import { quiet } from "./quietTheme";
 import { Button, Choices, Field, ui } from "./WalletUi";
 import BrandIcon from "./BrandIcon";
 import { findBrand, searchCatalogue, catalogueSuggestions } from "../utils/brandCatalogue";
@@ -57,6 +59,9 @@ export default function BrandPicker({ form, onChange, uid, disabled }) {
       {brand && star(brand)}<Button label={expanded ? "선택 목록 닫기" : "브랜드 변경"} secondary disabled={disabled} onPress={() => setExpanded(!expanded)} />
     </View>}
     {(expanded || (!current && !form.catalogueManual)) && <>
+      <Button label="브랜드·상품명 직접 입력" secondary disabled={disabled} onPress={() => {
+        onChange({ ...form, catalogue: null, catalogueManual: true, catalogueMoneyInput: null, catalogueSuggestionText: "" }); setExpanded(false);
+      }} />
       <Field label="브랜드·메뉴 검색" placeholder="폴바셋 룽고, 메가커피, ㅍㅂㅅ" value={query} onChangeText={setQuery} editable={!disabled} />
       <Choices options={[["all", "전체 브랜드"], ["favourites", "즐겨찾기"], ["recent", "최근 선택"]]} value={group} onChange={setGroup} disabled={disabled} />
       <Choices options={[["all", "모든 분류"], ["cafe", "카페"], ["retail", "쇼핑"], ["bakery", "베이커리"], ["dessert", "디저트"]]} value={category} onChange={setCategory} disabled={disabled} />
@@ -67,9 +72,7 @@ export default function BrandPicker({ form, onChange, uid, disabled }) {
           <BrandIcon brand={item} /><Text style={ui.label}>{item.name}</Text>{menu && <Text style={ui.note}>{menu.name}</Text>}
         </TouchableOpacity>{!menu && star(item)}
       </View>)}</View>
-      <Button label="브랜드·상품명 직접 입력" secondary disabled={disabled} onPress={() => {
-        onChange({ ...form, catalogue: null, catalogueManual: true, catalogueMoneyInput: null, catalogueSuggestionText: "" }); setExpanded(false);
-      }} />
+
       <Text style={ui.note}>즐겨찾기·최근 선택은 계정별로 이 기기에 보관됩니다.</Text>
     </>}
     {!current && form.catalogueManual && <Button label="브랜드 목록에서 선택" secondary disabled={disabled} onPress={() => setExpanded(true)} />}
@@ -123,7 +126,7 @@ export default function BrandPicker({ form, onChange, uid, disabled }) {
 }
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { width: "48%", flexGrow: 1, maxWidth: "100%", borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 12, flexDirection: "row", backgroundColor: "#F8FAFC" },
+  tile: { width: "48%", flexGrow: 1, maxWidth: "100%", borderWidth: 1, borderColor: quiet.border, borderRadius: 12, flexDirection: "row", backgroundColor: quiet.canvas },
   select: { padding: 12, gap: 7, flex: 1, minWidth: 0 }, star: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   brandRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 });

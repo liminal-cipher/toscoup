@@ -1,8 +1,8 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   FlatList,
@@ -10,7 +10,6 @@ import {
   StatusBar,
   Modal,
   RefreshControl,
-  TextInput,
   Image,
   ScrollView,
 } from "react-native";
@@ -30,7 +29,9 @@ import { readLocal } from "../../services/localRecovery";
 import { imageDataUri } from "../../services/imageService";
 import { openOriginalProvider } from "../../services/providerLinks";
 import { Alert } from "../../utils/feedback";
-import { Button, Choices, ui } from "../../components/WalletUi";
+import { Button, ui } from "../../components/WalletUi";
+import { WalletText as Text, WalletInput as TextInput } from "../../components/WalletTypography";
+import { quiet, passAccent, passIdentity } from "../../components/quietTheme";
 import { sortWalletCoupons, walletOverview } from "../../utils/walletOverview";
 import BrandIcon from "../../components/BrandIcon";
 import CatalogueDetails from "../../components/CatalogueDetails";
@@ -43,8 +44,11 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState(false);
   const [filter, setFilter] = useState("active"); // "all", "active", "used"
-  const [selectedBarcodeId, setSelectedBarcodeId] = useState(null);
-  const selectedBarcodeCoupon = coupons.find((coupon) => coupon.id === selectedBarcodeId && !coupon.deletedAt) || null;
+  const [selectedCouponId, setSelectedCouponId] = useState(null);
+  const selectedCoupon = coupons.find((coupon) => coupon.id === selectedCouponId && !coupon.deletedAt) || null;
+  const [controlsOpen, setControlsOpen] = useState(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const detailRequest = useRef(0);
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState("expiry");
   const [cacheNotice, setCacheNotice] = useState("");
@@ -57,6 +61,13 @@ export default function HomeScreen() {
   const now = useCalendarClock();
 
   const navigation = useNavigation();
+  useEffect(() => {
+    if (selectedCouponId && !selectedCoupon) {
+      detailRequest.current++;
+      setSelectedCouponId(null);
+      setOriginal(null);
+    }
+  }, [selectedCouponId, selectedCoupon]);
 
   // Set up a real-time listener whenever the screen is focused
   useFocusEffect(
@@ -193,586 +204,260 @@ export default function HomeScreen() {
 
   const filteredCoupons = sortWalletCoupons(filterCoupons(coupons, filter, search, now), order);
   const summary = walletOverview(coupons, now);
-  const showOriginal = async (coupon) => {
-    try { setOriginal(await imageDataUri(coupon.image)); }
-    catch (error) { Alert.alert("원본 불러오기 실패", error.message); }
+  const closeDetail = () => {
+    detailRequest.current++;
+    setOriginal(null);
+    setSelectedCouponId(null);
   };
-
+  const showOriginal = async (coupon) => {
+    const request = ++detailRequest.current;
+    try {
+      const uri = await imageDataUri(coupon.image);
+      if (detailRequest.current === request) setOriginal(uri);
+    } catch (error) {
+      if (detailRequest.current === request) Alert.alert("원본 불러오기 실패", error.message);
+    }
+  };
+  const filters = [
+    ["active", "사용 가능"], ["used", "사용 완료"], ["soon", "7일 내 만료"],
+    ["expired", "만료됨"], ["all", "전체"],
+  ];
+  const orders = [["expiry", "만료일순"], ["newest", "최근 등록순"], ["title", "이름순"]];
+  const activeLabel = (options, value) => options.find(([key]) => key === value)?.[1];
   const renderCouponCard = ({ item }) => {
     const expiryInfo = getExpiryInfo(item.expiryDay || item.expiryDate, item.isUsed, now);
-    const formattedDate = getFormattedDate(item.expiryDay || item.expiryDate);
-
+    const { name, title } = passIdentity(item);
     return (
-      <View
-        style={[
-          styles.couponCard,
-          { borderLeftColor: item.isUsed ? "#94A3B8" : "#6366F1" },
-          item.isUsed && styles.usedCard,
-        ]}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={item.kind === "external" ? `${item.brand} 상세 보기` : `${item.brand} 바코드 보기`}
+        accessibilityHint="쿠폰 정보와 관리 기능을 엽니다."
+        activeOpacity={0.88}
+        style={styles.couponCard}
+        onPress={() => { detailRequest.current++; setOriginal(null); setSelectedCouponId(item.id); }}
       >
-        <View style={styles.cardHeader}>
-          {item.catalogue && <BrandIcon brand={findBrand(item.catalogue.brandId) || { name: item.catalogue.snapshot?.brandName }} />}
-          <Text style={[styles.brandText, item.isUsed && styles.usedText]}>
-            {item.brand}
-          </Text>
-          <View
-            style={[
-              styles.badge,
-              { backgroundColor: expiryInfo.bg, borderColor: expiryInfo.border },
-            ]}
-          >
-            <Text style={[styles.badgeText, { color: expiryInfo.color }]}>
-              {expiryInfo.text}
-            </Text>
+        <View style={[styles.passHeader, { backgroundColor: passAccent(item) }]}>
+          {item.catalogue && <BrandIcon size={38} brand={findBrand(item.catalogue.brandId) || { name }} />}
+          <View style={styles.cardIdentity}><Text style={styles.passTitle}>{name}</Text></View>
+          <Text style={styles.passStatus}>{expiryInfo.text}</Text>
+        </View>
+        <View style={styles.cardBody}>
+          {title && <Text style={styles.couponTitle}>{title}</Text>}
+          <View style={styles.cardFooter}>
+            <Text style={styles.expiryText}>만료일 {getFormattedDate(item.expiryDay || item.expiryDate)}</Text>
+            <Text style={styles.disclosure}>{item.kind === "external" ? "상세 보기" : "바코드 보기"}  ›</Text>
           </View>
         </View>
-
-        {/* Scannable Barcode Box */}
-        {item.kind === "external" ? <View style={ui.card}>
-          <Text style={ui.note}>결제·멤버십 바코드는 원래 앱에서 확인하세요.</Text>
-          <Text style={ui.note}>{item.conditions}</Text>
-          <Button label={item.provider === "kakaoPay" ? "카카오페이 열기" : "공식 안내 열기"} onPress={() => openOriginalProvider(item).catch((e) => Alert.alert("열기 실패", e.message))} />
-          <Text style={ui.note}>앱·페이지 열기는 결제 완료 처리가 아닙니다.</Text>
-        </View> : <TouchableOpacity
-          style={styles.barcodeBox}
-          activeOpacity={0.8}
-          onPress={() => setSelectedBarcodeId(item.id)}
-        >
-          <BarcodeRenderer
-            value={item.barcodeNumber}
-            type={item.barcodeType || "code128"}
-            height={44}
-            maxContainerWidth={280}
-          />
-          <Text style={styles.barcodeNumber}>{item.barcodeNumber}</Text>
-          <Text style={styles.barcodeTapHint}>터치하여 바코드 크게 보기</Text>
-        </TouchableOpacity>}
-
-        <Text style={styles.expiryText}>만료일: {formattedDate}</Text>
-        {item.catalogue && <CatalogueDetails record={item} />}
-        {item.image && !item.image.cloudPath && !item.image.drive && <Text style={ui.note}>{item.image.walletId
-          ? "Drive 원본 보관이 아직 완료되지 않았습니다. 사진을 등록한 기기에서 보관·복원 → Drive를 열어 원본을 업로드해 주세요."
-          : "원본은 등록한 기기에 보관돼 있습니다. 수정 후 저장하면 클라우드 보관을 다시 시도합니다."}</Text>}
-        {item.kind !== "external" && !!item.conditions && <Text style={ui.note}>{item.conditions}</Text>}
-        <View style={ui.row}>
-          <Button label="수정" secondary disabled={pending.includes(item.id)} onPress={() => navigation.navigate("AddCoupon", { id: item.id })} />
-          <Button label="수정 이력" secondary onPress={() => navigation.navigate("CouponHistory", { id: item.id })} />
-          {item.image && <Button label="원본 보기" secondary onPress={() => showOriginal(item)} />}
-        </View>
-
-        <View style={styles.cardActions}>
-          <TouchableOpacity
-            style={[
-              styles.actionButton,
-              item.isUsed ? styles.reactivateButton : styles.useButton,
-            ]}
-            onPress={() => handleToggleUsed(item)}
-            disabled={pending.includes(item.id)}
-          >
-            <Text
-              style={[
-                styles.actionButtonText,
-                item.isUsed ? styles.reactivateText : styles.useButtonText,
-              ]}
-            >
-              {item.isUsed ? "다시 활성화" : "사용 완료 처리"}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={() => handleDelete(item)}
-            disabled={pending.includes(item.id)}
-          >
-            <Text style={styles.deleteButtonText}>삭제</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      </TouchableOpacity>
     );
   };
+  const detail = selectedCoupon;
+  const pendingDetail = detail && pending.includes(detail.id);
+  const identity = detail && passIdentity(detail);
+  const status = detail && getExpiryInfo(detail.expiryDay || detail.expiryDate, detail.isUsed, now);
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
-
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>WalletSync</Text>
-          <Text style={styles.title}>{getWalletScope(auth.currentUser?.uid).name}</Text>
-        </View>
-        <View style={styles.headerButtons}>
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => navigation.navigate("AddCoupon")}
-          >
-            <Text style={styles.addButtonText}>+ 쿠폰 등록</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Text style={styles.logoutButtonText}>로그아웃</Text>
+    <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
+      <View style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor={quiet.canvas} />
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>{getWalletScope(auth.currentUser?.uid).name}</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="쿠폰 등록" style={styles.addButton} onPress={() => navigation.navigate("AddCoupon")}>
+            <Text style={styles.addButtonText}>+</Text>
           </TouchableOpacity>
         </View>
-      </View>
+        <View style={styles.toolbar}>
+          <TouchableOpacity accessibilityRole="button" style={styles.textAction} onPress={() => navigation.navigate("SharedWallet")}><Text style={styles.textActionLabel}>공유 쿠폰함</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="쿠폰함 관리" accessibilityState={{ expanded: toolsOpen }} style={styles.textAction} onPress={() => setToolsOpen(!toolsOpen)}><Text style={styles.textActionLabel}>더보기  ···</Text></TouchableOpacity>
+        </View>
+        {toolsOpen && <View style={styles.controlPanel}>
+          <TouchableOpacity accessibilityRole="button" style={styles.textAction} onPress={() => navigation.navigate("WalletTools")}><Text style={styles.textActionLabel}>보관·복원·알림</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.textAction} onPress={handleLogout}><Text style={styles.textActionLabel}>로그아웃</Text></TouchableOpacity>
+        </View>}
+        {!!cacheNotice && <Text style={styles.notice}>{cacheNotice}</Text>}
+        {!!fetchError && <Text accessibilityRole="alert" style={styles.noticeError}>목록 갱신 실패: {fetchError} 표시된 사본을 유지합니다.</Text>}
+        <View style={styles.overview}>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}><Text style={styles.summaryValue}>사용 가능 {summary.active}개</Text></Text>
+            <Text style={[styles.summaryLabel, summary.today > 0 && styles.statusUrgent]}>오늘 만료 {summary.today}개</Text>
+            <Text style={styles.summaryLabel}>7일 내 만료 {summary.soon}개</Text>
+          </View>
+          {!!(summary.knownBalances + summary.unknownBalances) && <Text style={styles.summaryLabel}>
+            기록한 금액권 잔액 <Text style={styles.summaryValue}>{summary.balance === null ? "합계 표시 범위 초과" : `${summary.balance.toLocaleString("ko-KR")}원`}</Text> · 잔액 미입력 {summary.unknownBalances}개 (사용 가능한 금액권 기준·수동 기록)
+          </Text>}
+        </View>
+        <TextInput accessibilityLabel="쿠폰 검색" accessibilityHint="브랜드, 상품, 바코드, 이용 조건으로 검색" placeholder="쿠폰 검색" placeholderTextColor={quiet.muted} value={search} onChangeText={setSearch} style={styles.searchInput} />
+        <View style={styles.controlRow}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="쿠폰 상태 필터" accessibilityState={{ expanded: controlsOpen === "filter" }} style={styles.textAction} onPress={() => setControlsOpen(controlsOpen === "filter" ? null : "filter")}>
+            <Text style={styles.textActionLabel}>{activeLabel(filters, filter)}  ▾</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="쿠폰 정렬" accessibilityState={{ expanded: controlsOpen === "sort" }} style={styles.textAction} onPress={() => setControlsOpen(controlsOpen === "sort" ? null : "sort")}>
+            <Text style={styles.sortLabel}>{activeLabel(orders, order)}  ▾</Text>
+          </TouchableOpacity>
+        </View>
+        {controlsOpen && <View style={styles.controlPanel}>
+          {(controlsOpen === "filter" ? filters : orders).map(([key, label]) => {
+            const isFilter = controlsOpen === "filter";
+            const selected = (isFilter ? filter : order) === key;
+            return <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected }}
+              style={[styles.choice, selected && styles.choiceActive]} onPress={() => {
+                if (isFilter) setFilter(key); else setOrder(key);
+                setControlsOpen(null);
+              }}>
+              <Text style={selected ? styles.textActionLabel : styles.sortLabel}>{label}</Text>
+            </TouchableOpacity>;
+          })}
+        </View>}
 
-      {/* Filter Tabs */}
-      <View style={ui.row}>
-        <Button label="공유 쿠폰함" secondary onPress={() => navigation.navigate("SharedWallet")} />
-        <Button label="보관·복원·알림" secondary onPress={() => navigation.navigate("WalletTools")} />
-        {!!cacheNotice && <Text style={ui.note}>{cacheNotice}</Text>}
-        {!!fetchError && <Text accessibilityRole="alert" style={ui.error}>목록 갱신 실패: {fetchError} 표시된 사본을 유지합니다.</Text>}
-      </View>
-      <Text style={ui.note}>사용 가능 {summary.active}개 · 오늘 만료 {summary.today}개 · 7일 내 만료 {summary.soon}개</Text>
-      {!!(summary.knownBalances + summary.unknownBalances) && <Text style={ui.note}>
-        기록한 금액권 잔액 {summary.balance === null ? "합계 표시 범위 초과" : `${summary.balance.toLocaleString("ko-KR")}원`} · 잔액 미입력 {summary.unknownBalances}개 (사용 가능한 금액권 기준·수동 기록)
-      </Text>}
-      <TextInput accessibilityLabel="쿠폰 검색" placeholder="브랜드·상품·바코드·이용 조건 검색" value={search} onChangeText={setSearch} style={[ui.input, { marginTop: 12 }]} />
-      <Choices options={[["expiry", "만료일순"], ["newest", "최근 등록순"], ["title", "이름순"]]} value={order} onChange={setOrder} />
-      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={styles.tabContainer}>
-        {[
-          { key: "active", label: "사용 가능" },
-          { key: "used", label: "사용 완료" },
-          { key: "soon", label: "7일 내 만료" },
-          { key: "expired", label: "만료됨" },
-          { key: "all", label: "전체" },
-        ].map((tab) => (
-          <TouchableOpacity
-            key={tab.key}
-            style={[styles.tabButton, filter === tab.key && styles.activeTab]}
-            onPress={() => setFilter(tab.key)}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                filter === tab.key && styles.activeTabText,
-              ]}
-            >
-              {tab.label}
+        {/* Coupon List / Loading / Error State */}
+        {loading ? (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={quiet.primary} />
+          </View>
+        ) : fetchError && !coupons.length ? (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorTitle}>목록을 불러올 수 없습니다</Text>
+            <Text style={styles.errorSubtitle}>
+              네트워크 연결을 확인하거나 잠시 후 다시 시도해 주세요.
             </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Coupon List / Loading / Error State */}
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#6366F1" />
-        </View>
-      ) : fetchError && !coupons.length ? (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorIcon}>⚠️</Text>
-          <Text style={styles.errorTitle}>목록을 불러올 수 없습니다</Text>
-          <Text style={styles.errorSubtitle}>
-            네트워크 연결을 확인하거나 잠시 후 다시 시도해 주세요.
-          </Text>
-          <TouchableOpacity style={styles.retryButton} onPress={handleRefresh}>
-            <Text style={styles.retryButtonText}>다시 시도</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredCoupons}
-          keyExtractor={(item) => item.id}
-          renderItem={renderCouponCard}
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={["#6366F1"]}
-              tintColor="#6366F1"
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>{search.trim() ? "검색 결과가 없습니다" : "쿠폰이 없습니다"}</Text>
-              <Text style={styles.emptySubtitle}>
-                {search.trim() ? "다른 검색어나 상태 필터로 다시 찾아보세요." : filter === "active"
-                  ? "사용 가능한 쿠폰이 없습니다.\n상단의 '+ 쿠폰 등록' 버튼을 눌러보세요."
-                  : "해당 상태의 쿠폰 내역이 없습니다."}
-              </Text>
-            </View>
-          }
-        />
-      )}
-
-      {/* Large Barcode Modal */}
-      <Modal
-        visible={!!selectedBarcodeCoupon}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setSelectedBarcodeId(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalBrand}>
-              {selectedBarcodeCoupon?.brand}
-            </Text>
-            <Text style={ui.note}>{selectedBarcodeCoupon && getExpiryInfo(selectedBarcodeCoupon.expiryDay || selectedBarcodeCoupon.expiryDate, selectedBarcodeCoupon.isUsed, now).text}</Text>
-            <Text style={styles.modalHint}>
-              결제 시 아래 바코드를 리더기에 스캔해 주세요.
-            </Text>
-
-            <View style={styles.modalBarcodeContainer}>
-              <BarcodeRenderer
-                value={selectedBarcodeCoupon?.barcodeNumber || ""}
-                type={selectedBarcodeCoupon?.barcodeType || "code128"}
-                height={88}
-                maxContainerWidth={320}
-              />
-              <Text style={styles.modalBarcodeNumber}>
-                {selectedBarcodeCoupon?.barcodeNumber}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.modalCloseButton}
-              onPress={() => setSelectedBarcodeId(null)}
-            >
-              <Text style={styles.modalCloseButtonText}>닫기</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={handleRefresh}>
+              <Text style={styles.retryButtonText}>다시 시도</Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
-      <Modal visible={!!original} onRequestClose={() => setOriginal(null)}>
-        <View style={{ flex: 1, backgroundColor: "white", padding: 25, paddingTop: 50 }}>
-          <Button label="원본 닫기" onPress={() => setOriginal(null)} />
-          {original && <Image source={{ uri: original }} style={{ flex: 1 }} resizeMode="contain" />}
-        </View>
-      </Modal>
-    </View>
+        ) : (
+          <FlatList
+            data={filteredCoupons}
+            keyExtractor={(item) => item.id}
+            renderItem={renderCouponCard}
+            contentContainerStyle={styles.listContainer}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                colors={[quiet.primary]}
+                tintColor={quiet.primary}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyTitle}>{search.trim() ? "검색 결과가 없습니다" : "쿠폰이 없습니다"}</Text>
+                <Text style={styles.emptySubtitle}>
+                  {search.trim() ? "다른 검색어나 상태 필터로 다시 찾아보세요." : filter === "active"
+                    ? "사용 가능한 쿠폰이 없습니다.\n상단의 '+' 버튼을 눌러보세요."
+                    : "해당 상태의 쿠폰 내역이 없습니다."}
+                </Text>
+              </View>
+            }
+          />
+        )}
+
+        <Modal visible={!!detail} animationType="slide" onRequestClose={() => original ? setOriginal(null) : closeDetail()}>
+          {!!detail && <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
+            {original ? <View style={styles.originalView}>
+              <Button label="원본 닫기" onPress={() => setOriginal(null)} secondary />
+              <Image source={{ uri: original }} style={styles.originalImage} resizeMode="contain" />
+            </View> : <ScrollView contentContainerStyle={styles.detailContent}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="닫기" style={styles.back} onPress={closeDetail}>
+                <Text style={styles.textActionLabel}>‹  닫기</Text>
+              </TouchableOpacity>
+              <View style={[styles.detailPass, { backgroundColor: passAccent(detail) }]}>
+                {identity.title && <Text style={styles.detailBrand}>{identity.name}</Text>}
+                <Text accessibilityRole="header" accessibilityLabel={detail.brand} style={styles.detailTitle}>{identity.title || identity.name}</Text>
+                <Text style={styles.passStatus}>{status.text}</Text>
+              </View>
+              {detail.kind === "external" ? <View style={ui.card}>
+                <Text style={ui.heading}>공식 앱·페이지</Text>
+                <Text style={ui.note}>결제·멤버십 바코드는 원래 앱에서 확인하세요.</Text>
+                <Button label={detail.provider === "kakaoPay" ? "카카오페이 열기" : "공식 안내 열기"} onPress={() => openOriginalProvider(detail).catch((e) => Alert.alert("열기 실패", e.message))} />
+                <Text style={ui.note}>앱·페이지 열기는 결제 완료 처리가 아닙니다.</Text>
+              </View> : <View style={styles.detailBarcode}>
+                <Text style={ui.label}>바코드</Text>
+                <Text style={ui.note}>결제 시 아래 바코드를 리더기에 스캔해 주세요.</Text>
+                <BarcodeRenderer value={detail.barcodeNumber || ""} type={detail.barcodeType || "code128"} height={88} maxContainerWidth={280} />
+                <Text selectable style={styles.barcodeNumber}>{detail.barcodeNumber}</Text>
+              </View>}
+              <View style={styles.detailInfo}>
+                <Text style={ui.label}>만료일</Text>
+                <Text style={styles.infoValue}>{getFormattedDate(detail.expiryDay || detail.expiryDate)}</Text>
+              </View>
+              {detail.catalogue && <CatalogueDetails record={detail} />}
+              {!!detail.conditions && <View style={styles.detailInfo}>
+                <Text style={ui.label}>이용 조건·메모</Text><Text style={ui.note}>{detail.conditions}</Text>
+              </View>}
+              {detail.image && !detail.image.cloudPath && !detail.image.drive && <Text style={ui.note}>{detail.image.walletId
+                ? "Drive 원본 보관이 아직 완료되지 않았습니다. 사진을 등록한 기기에서 보관·복원 → Drive를 열어 원본을 업로드해 주세요."
+                : "원본은 등록한 기기에 보관돼 있습니다. 수정 후 저장하면 클라우드 보관을 다시 시도합니다."}</Text>}
+              <Button label={detail.isUsed ? "다시 활성화" : "사용 완료 처리"} disabled={pendingDetail} onPress={() => handleToggleUsed(detail)} />
+              <View style={styles.detailActions}>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !!pendingDetail }} disabled={pendingDetail} style={styles.textAction} onPress={() => { const id = detail.id; closeDetail(); navigation.navigate("AddCoupon", { id }); }}><Text style={styles.textActionLabel}>수정</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" style={styles.textAction} onPress={() => { const id = detail.id; closeDetail(); navigation.navigate("CouponHistory", { id }); }}><Text style={styles.textActionLabel}>수정 이력</Text></TouchableOpacity>
+                {detail.image && <TouchableOpacity accessibilityRole="button" style={styles.textAction} onPress={() => showOriginal(detail)}><Text style={styles.textActionLabel}>원본 보기</Text></TouchableOpacity>}
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !!pendingDetail }} disabled={pendingDetail} style={[styles.textAction, styles.deleteButton]} onPress={() => handleDelete(detail)}><Text style={styles.deleteButtonText}>삭제</Text></TouchableOpacity>
+              </View>
+            </ScrollView>}
+          </SafeAreaView>}
+        </Modal>
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-    paddingTop: 40,
-    paddingHorizontal: 20,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  greeting: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#6366F1",
-    letterSpacing: 0.5,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: "#0F172A",
-    marginTop: 2,
-  },
-  headerButtons: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  addButton: {
-    backgroundColor: "#6366F1",
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    shadowColor: "#6366F1",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  addButtonText: {
-    color: "#FFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  logoutButton: {
-    backgroundColor: "#F1F5F9",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  logoutButtonText: {
-    color: "#64748B",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  tabContainer: {
-    flexDirection: "row",
-    backgroundColor: "#F1F5F9",
-    padding: 4,
-    borderRadius: 14,
-    marginBottom: 18,
-  },
-  tabButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    alignItems: "center",
-    borderRadius: 10,
-  },
-  activeTab: {
-    backgroundColor: "#FFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#64748B",
-  },
-  activeTabText: {
-    color: "#0F172A",
-    fontWeight: "700",
-  },
-  listContainer: {
-    paddingBottom: 40,
-  },
-  couponCard: {
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
-    borderLeftWidth: 6,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "#F1F5F9",
-  },
-  usedCard: {
-    backgroundColor: "#F8FAFC",
-    opacity: 0.85,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  brandText: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#0F172A",
-    flex: 1,
-    marginRight: 10,
-  },
-  usedText: {
-    color: "#64748B",
-    textDecorationLine: "line-through",
-  },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  barcodeBox: {
-    backgroundColor: "#FFF",
-    padding: 12,
-    borderRadius: 10,
-    alignItems: "center",
-    marginVertical: 10,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  barcodeNumber: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#0F172A",
-    letterSpacing: 1.5,
-    marginTop: 6,
-  },
-  barcodeTapHint: {
-    fontSize: 11,
-    color: "#94A3B8",
-    marginTop: 2,
-  },
-  expiryText: {
-    fontSize: 13,
-    color: "#64748B",
-    marginBottom: 16,
-    fontWeight: "500",
-  },
-  cardActions: {
-    flexDirection: "row",
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
-    paddingTop: 14,
-  },
-  actionButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  useButton: {
-    backgroundColor: "#EEF2FF",
-    borderWidth: 1,
-    borderColor: "#C7D2FE",
-  },
-  useButtonText: {
-    color: "#4F46E5",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  reactivateButton: {
-    backgroundColor: "#F1F5F9",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  reactivateText: {
-    color: "#475569",
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  deleteButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: "#FFF1F2",
-    borderWidth: 1,
-    borderColor: "#FECDD3",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteButtonText: {
-    color: "#E11D48",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  errorContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 60,
-    paddingHorizontal: 20,
-  },
-  errorIcon: {
-    fontSize: 40,
-    marginBottom: 12,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 8,
-  },
-  errorSubtitle: {
-    fontSize: 14,
-    color: "#64748B",
-    textAlign: "center",
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  retryButton: {
-    backgroundColor: "#6366F1",
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 10,
-  },
-  retryButtonText: {
-    color: "#FFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 60,
-    paddingHorizontal: 20,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#334155",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: "#64748B",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.6)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-  },
-  modalContent: {
-    backgroundColor: "#FFF",
-    width: "100%",
-    borderRadius: 20,
-    padding: 24,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 8,
-  },
-  modalBrand: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#0F172A",
-    marginBottom: 6,
-    textAlign: "center",
-  },
-  modalHint: {
-    fontSize: 13,
-    color: "#64748B",
-    marginBottom: 20,
-    textAlign: "center",
-  },
-  modalBarcodeContainer: {
-    backgroundColor: "#FFF",
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    alignItems: "center",
-    width: "100%",
-    marginBottom: 24,
-  },
-  modalBarcodeNumber: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: 2,
-    marginTop: 12,
-  },
-  modalCloseButton: {
-    backgroundColor: "#6366F1",
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    width: "100%",
-    alignItems: "center",
-  },
-  modalCloseButtonText: {
-    color: "#FFF",
-    fontSize: 15,
-    fontWeight: "700",
-  },
+  page: { flex: 1, backgroundColor: quiet.canvas },
+  container: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center", paddingTop: 12, paddingHorizontal: 16 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  title: { flex: 1, fontSize: 32, fontWeight: "600", color: quiet.ink },
+  addButton: { backgroundColor: quiet.primary, width: 48, height: 48, borderRadius: 24, justifyContent: "center", alignItems: "center" },
+  addButtonText: { color: quiet.white, fontSize: 28, fontWeight: "600", lineHeight: 32 },
+  toolbar: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
+  textAction: { minHeight: 48, paddingHorizontal: 6, justifyContent: "center", alignItems: "center" },
+  textActionLabel: { fontSize: 15, fontWeight: "600", color: quiet.primary },
+  notice: { color: quiet.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  noticeError: { color: quiet.danger, fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  overview: { gap: 6, paddingTop: 12, paddingBottom: 14, borderTopWidth: 1, borderTopColor: quiet.border },
+  summaryRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 6 },
+  summaryLabel: { fontSize: 13, lineHeight: 21, color: quiet.muted },
+  summaryValue: { fontSize: 15, fontWeight: "600", color: quiet.ink },
+  statusUrgent: { color: quiet.warning, fontWeight: "600" },
+  searchInput: { backgroundColor: quiet.surface, borderRadius: 12, borderWidth: 1, borderColor: quiet.border, minHeight: 48, paddingHorizontal: 15, paddingVertical: 10, fontSize: 16, color: quiet.ink },
+  controlRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 4 },
+  controlPanel: { flexDirection: "row", flexWrap: "wrap", gap: 6, backgroundColor: quiet.surface, padding: 8, borderRadius: 12, borderWidth: 1, borderColor: quiet.border, marginBottom: 8 },
+  choice: { minHeight: 48, paddingHorizontal: 10, justifyContent: "center", borderRadius: 10 },
+  choiceActive: { backgroundColor: quiet.subtle },
+  sortLabel: { fontSize: 14, color: quiet.muted, fontWeight: "600" },
+  listContainer: { paddingBottom: 24, gap: 12 },
+  couponCard: { backgroundColor: quiet.surface, borderRadius: 16, borderWidth: 1, borderColor: quiet.border, overflow: "hidden" },
+  passHeader: { padding: 15, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 },
+  cardIdentity: { flex: 1, minWidth: 100 },
+  passTitle: { fontSize: 20, fontWeight: "600", color: quiet.white },
+  passStatus: { fontSize: 13, fontWeight: "600", color: quiet.white },
+  cardBody: { padding: 14, gap: 7 },
+  couponTitle: { fontSize: 17, fontWeight: "600", color: quiet.ink },
+  cardFooter: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  expiryText: { fontSize: 13, lineHeight: 20, color: quiet.muted },
+  disclosure: { fontSize: 14, fontWeight: "600", color: quiet.primary },
+  centerContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  errorContainer: { alignItems: "center", justifyContent: "center", marginTop: 40, paddingHorizontal: 20 },
+  errorTitle: { fontSize: 18, fontWeight: "600", color: quiet.ink, marginBottom: 8 },
+  errorSubtitle: { fontSize: 14, color: quiet.muted, textAlign: "center", lineHeight: 20, marginBottom: 16 },
+  retryButton: { backgroundColor: quiet.primary, minHeight: 48, paddingHorizontal: 20, borderRadius: 12, justifyContent: "center" },
+  retryButtonText: { color: quiet.white, fontSize: 14, fontWeight: "600" },
+  emptyContainer: { alignItems: "center", justifyContent: "center", marginTop: 40, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 18, fontWeight: "600", color: quiet.ink, marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, color: quiet.muted, textAlign: "center", lineHeight: 20 },
+  detailContent: { width: "100%", maxWidth: 560, alignSelf: "center", padding: 16, paddingBottom: 32, gap: 16 },
+  back: { minHeight: 48, alignSelf: "flex-start", justifyContent: "center" },
+  detailPass: { padding: 22, borderRadius: 18, gap: 12 },
+  detailBrand: { color: quiet.white, fontSize: 16 },
+  detailTitle: { color: quiet.white, fontSize: 26, fontWeight: "600" },
+  detailBarcode: { backgroundColor: quiet.white, borderRadius: 16, borderWidth: 1, borderColor: quiet.border, padding: 12, gap: 12, alignItems: "center" },
+  barcodeNumber: { width: "100%", textAlign: "center", color: quiet.ink, fontSize: 17, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  detailInfo: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, borderBottomWidth: 1, borderBottomColor: quiet.border, paddingBottom: 14 },
+  infoValue: { color: quiet.ink, fontSize: 15, fontWeight: "600" },
+  detailActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  deleteButton: { marginLeft: "auto" },
+  deleteButtonText: { color: quiet.danger, fontSize: 14, fontWeight: "600" },
+  originalView: { flex: 1, padding: 20, gap: 12, backgroundColor: quiet.white },
+  originalImage: { flex: 1, width: "100%" },
 });

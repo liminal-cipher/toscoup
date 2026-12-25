@@ -8,14 +8,14 @@ jest.mock("react-native", () => {
     StyleSheet: { create: (value) => value } };
 });
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("@react-navigation/native", () => ({ useFocusEffect: (effect) => require("react").useEffect(effect, [effect]), useNavigation: () => ({ navigate() {} }) }));
+jest.mock("@react-navigation/native", () => { const navigation = { navigate: jest.fn() }; return { useFocusEffect: (effect) => require("react").useEffect(effect, [effect]), useNavigation: () => navigation }; });
 jest.mock("../src/services/firebase", () => ({ auth: { currentUser: { uid: "owner" } } }));
 jest.mock("../src/services/firestoreService", () => ({ fetchCoupons: jest.fn(), subscribeCoupons: jest.fn(), updateCoupon: jest.fn(), deleteCoupon: jest.fn() }));
 jest.mock("../src/services/localRecovery", () => ({ readLocal: jest.fn() }));
 jest.mock("../src/services/authService", () => ({ logoutUser: jest.fn() }));
 jest.mock("../src/services/imageService", () => ({ imageDataUri: jest.fn() }));
 jest.mock("../src/services/providerLinks", () => ({ openOriginalProvider: jest.fn() }));
-jest.mock("../src/components/BarcodeRenderer", () => () => null);
+jest.mock("../src/components/BarcodeRenderer", () => (props) => require("react").createElement("BarcodeRenderer", props));
 jest.mock("../src/hooks/useCalendarClock", () => () => new Date(2026, 9, 27, 12));
 jest.mock("../src/utils/feedback", () => ({ Alert: { alert: jest.fn() } }));
 const React = require("react");
@@ -24,6 +24,9 @@ const Home = require("../src/screens/home/HomeScreen").default;
 const server = require("../src/services/firestoreService");
 const local = require("../src/services/localRecovery");
 const { Alert } = require("../src/utils/feedback");
+const { openOriginalProvider } = require("../src/services/providerLinks");
+const { imageDataUri } = require("../src/services/imageService");
+const navigation = require("@react-navigation/native").useNavigation();
 const { setActiveWallet } = require("../src/services/walletSession");
 const record = (id, extra = {}) => ({ id, userId: "owner", brand: id, barcodeNumber: id, expiryDay: "2026-11-01", ...extra });
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -35,6 +38,8 @@ beforeEach(() => {
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); setActiveWallet(null); });
 const mount = async () => act(async () => { renderer = create(React.createElement(Home)); await flush(); });
+const accessibleButton = (label) => renderer.root.findAllByType("TouchableOpacity").find((node) => node.props.accessibilityLabel === label);
+const button = (label) => renderer.root.findAllByType("TouchableOpacity").find((node) => node.findAllByType("Text").some((text) => text.children.join("") === label));
 test("live data supersedes an older in-flight refresh, and connection recovery clears the error", async () => {
   await mount();
   await act(async () => receive([record("initial")], { fromCache: false }));
@@ -62,11 +67,95 @@ test("search and sorting are wired into the rendered wallet", async () => {
 });
 test("a native deletion confirmation left open cannot delete from another wallet", async () => {
   await mount(); await act(async () => receive([record("same-id")], { fromCache: false }));
-  const button = renderer.root.findAllByType("TouchableOpacity").find((node) => node.findAllByType("Text").some((text) => text.children.join("") === "삭제"));
-  await act(async () => button.props.onPress());
+  await act(async () => accessibleButton("same-id 바코드 보기").props.onPress());
+  await act(async () => button("삭제").props.onPress());
   const confirm = Alert.alert.mock.calls[0][2].find((entry) => entry.style === "destructive");
   setActiveWallet("owner", { id: "shared", name: "Together", memberIds: ["owner"] });
   await act(async () => confirm.onPress());
   expect(server.deleteCoupon).not.toHaveBeenCalled();
   expect(Alert.alert).toHaveBeenLastCalledWith("이동 실패", expect.stringContaining("쿠폰함"));
+});
+
+test("compact card opens the full barcode modal and keeps the exact payload", async () => {
+  await mount();
+  const coupon = record("coupon", { brand: "테스트 쿠폰", barcodeNumber: "DEMO-01 234", barcodeType: "code128" });
+  await act(async () => receive([coupon], { fromCache: false }));
+  const open = renderer.root.findAllByType("TouchableOpacity").find((node) => node.props.accessibilityLabel === "테스트 쿠폰 바코드 보기");
+  expect(open).toBeDefined();
+  expect(renderer.root.findAllByType("Modal")).toHaveLength(0);
+  await act(async () => { open.props.onPress(); });
+  const modal = renderer.root.findByType("Modal");
+  expect(modal.findAllByType("Text").some((node) => node.children.join("") === coupon.barcodeNumber)).toBe(true);
+  expect(modal.findByType("BarcodeRenderer").props).toMatchObject({ value: coupon.barcodeNumber, type: coupon.barcodeType });
+  const close = button("‹  닫기");
+  await act(async () => { close.props.onPress(); });
+  expect(renderer.root.findAllByType("Modal")).toHaveLength(0);
+});
+
+test("filter and sort controls expose selection and change the displayed coupons", async () => {
+  await mount();
+  await act(async () => receive([record("later", { expiryDay: "2026-12-01" }), record("used", { isUsed: true })], { fromCache: false }));
+  const control = (label) => renderer.root.findAllByType("TouchableOpacity").find((node) =>
+    node.props.accessibilityState?.selected !== undefined && node.findAllByType("Text").some((text) => text.children.join("") === label));
+  await act(async () => accessibleButton("쿠폰 상태 필터").props.onPress());
+  expect(control("사용 가능").props.accessibilityState.selected).toBe(true);
+  await act(async () => { control("사용 완료").props.onPress(); });
+  await act(async () => accessibleButton("쿠폰 상태 필터").props.onPress());
+  expect(control("사용 완료").props.accessibilityState.selected).toBe(true);
+  expect(renderer.root.findByType("FlatList").props.data.map((r) => r.id)).toEqual(["used"]);
+  await act(async () => accessibleButton("쿠폰 정렬").props.onPress());
+  await act(async () => { control("이름순").props.onPress(); });
+  await act(async () => accessibleButton("쿠폰 정렬").props.onPress());
+  expect(control("이름순").props.accessibilityState.selected).toBe(true);
+});
+
+test("detail reflects current revision and closes when its coupon is deleted", async () => {
+  await mount();
+  const item = record("live", { revision: 2, barcodeNumber: "ORIGINAL-01" });
+  await act(async () => receive([item], { fromCache: false }));
+  await act(async () => accessibleButton("live 바코드 보기").props.onPress());
+  await act(async () => receive([{ ...item, revision: 3, barcodeNumber: "NEW 02" }], { fromCache: false }));
+  expect(renderer.root.findByType("BarcodeRenderer").props.value).toBe("NEW 02");
+  await act(async () => button("사용 완료 처리").props.onPress());
+  expect(server.updateCoupon).toHaveBeenCalledWith("live", { isUsed: true }, 3);
+  await act(async () => receive([{ ...item, deletedAt: new Date() }], { fromCache: false }));
+  expect(renderer.root.findAllByType("Modal")).toHaveLength(0);
+  await act(async () => receive([item], { fromCache: false }));
+  expect(renderer.root.findAllByType("Modal")).toHaveLength(0);
+});
+
+test("external events open their provider, never manufacture a barcode", async () => {
+  await mount();
+  const external = record("external", { kind: "external", provider: "kakaoPay", conditions: "매장 이벤트" });
+  openOriginalProvider.mockResolvedValue();
+  await act(async () => receive([external], { fromCache: false }));
+  await act(async () => accessibleButton("external 상세 보기").props.onPress());
+  expect(renderer.root.findAllByType("BarcodeRenderer")).toHaveLength(0);
+  await act(async () => button("카카오페이 열기").props.onPress());
+  expect(openOriginalProvider).toHaveBeenCalledWith(external);
+  expect(server.updateCoupon).not.toHaveBeenCalled();
+});
+
+test("the original image closes back to coupon details and edit preserves the coupon id", async () => {
+  await mount();
+  const item = record("photo", { image: { id: "fake", cloudPath: "stored" } });
+  imageDataUri.mockResolvedValue("data:image/png;base64,DEMO");
+  await act(async () => receive([item], { fromCache: false }));
+  await act(async () => accessibleButton("photo 바코드 보기").props.onPress());
+  await act(async () => button("원본 보기").props.onPress());
+  expect(renderer.root.findByType("Image").props.source.uri).toBe("data:image/png;base64,DEMO");
+  await act(async () => button("원본 닫기").props.onPress());
+  expect(renderer.root.findByType("BarcodeRenderer").props.value).toBe(item.barcodeNumber);
+  await act(async () => button("수정").props.onPress());
+  expect(navigation.navigate).toHaveBeenCalledWith("AddCoupon", { id: "photo" });
+  expect(renderer.root.findAllByType("Modal")).toHaveLength(0);
+});
+
+test("wallet management remains accessible from the quieter toolbar", async () => {
+  await mount(); await act(async () => receive([], { fromCache: false }));
+  expect(button("보관·복원·알림")).toBeUndefined();
+  await act(async () => accessibleButton("쿠폰함 관리").props.onPress());
+  await act(async () => button("보관·복원·알림").props.onPress());
+  expect(navigation.navigate).toHaveBeenCalledWith("WalletTools");
+  expect(button("로그아웃")).toBeDefined();
 });

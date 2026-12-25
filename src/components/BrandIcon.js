@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, View } from "react-native";
+import { WalletText as Text } from "./WalletTypography";
 const icons = {
   starbucks: require("../../assets/brands/starbucks.png"), compose: require("../../assets/brands/compose.png"),
   mega: require("../../assets/brands/mega.png"), daiso: require("../../assets/brands/daiso.png"),
