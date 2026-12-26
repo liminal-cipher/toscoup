@@ -171,3 +171,12 @@ describe("explicit voucher face values", () => {
     expect(extractVoucherFaceValue(text)).toBe(expected);
   });
 });
+
+test("only unambiguous printed names and explicit symbologies are recognised", () => {
+  const {extractVoucherName,extractBarcodeType}=require("../src/utils/voucherParser");
+  expect(extractVoucherName("상품명: 새 음료\n유효기간: 2027-01-10")).toBe("새 음료");
+  expect(extractVoucherName("상품명: A\n상품명: B")).toBeNull();
+  expect(extractBarcodeType("쿠폰번호: 1234567890123")).toBeNull();
+  expect(extractBarcodeType("바코드 형식: EAN-13")).toBe("ean13");
+  expect(extractBarcodeType("바코드 형식: EAN-13\n바코드 종류: Code 128")).toBeNull();
+});

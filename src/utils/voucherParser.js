@@ -236,6 +236,23 @@ function extractBrand(text) {
   return null;
 }
 
+// Labels offer stronger evidence than guessing a product from nearby prose.
+function extractVoucherName(text) {
+  if (typeof text !== "string") return null;
+  const values = [...text.matchAll(/^[ \t]*(?:상품명|제품명|메뉴명|쿠폰명|쿠폰[ \t]*이름)[ \t]*[:：][ \t]*([^\r\n]+)$/gm)]
+    .map(match => match[1].trim()).filter(value => value && value.length <= 200);
+  return new Set(values).size === 1 ? values[0] : null;
+}
+
+// A text-only OCR result cannot determine a symbology from its digit count.
+function extractBarcodeType(text) {
+  if (typeof text !== "string") return null;
+  const types = {"CODE128":"code128","CODE39":"code39","EAN13":"ean13","EAN8":"ean8","QR":"qr","QRCODE":"qr","UPCA":"upc_a","UPCE":"upc_e"};
+  const values = [...text.matchAll(/^[ \t]*(?:바코드[ \t]*(?:형식|종류)|barcode[ \t]*(?:format|type))[ \t]*[:：][ \t]*(CODE[ -]?128|CODE[ -]?39|EAN[ -]?13|EAN[ -]?8|QR(?:[ -]?CODE)?|UPC[ -]?A|UPC[ -]?E)[ \t]*$/gim)]
+    .map(match => types[match[1].toUpperCase().replace(/[ -]/g, "")]);
+  return new Set(values).size === 1 ? values[0] : null;
+}
+
 // Only explicit face values; purchase prices, reference prices and discount
 // amounts are not coupon balances. Conflicting printed values require review.
 function extractVoucherFaceValue(text) {
@@ -280,4 +297,6 @@ module.exports = {
   extractBrand,
   parseVoucherText,
   extractVoucherFaceValue,
+  extractVoucherName,
+  extractBarcodeType,
 };

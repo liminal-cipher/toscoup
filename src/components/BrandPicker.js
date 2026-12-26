@@ -105,7 +105,7 @@ export default function BrandPicker({ form, onChange, uid, disabled, compact = f
     {!compact && !current && form.catalogueManual && <Button label="브랜드 목록에서 선택" secondary disabled={disabled} onPress={() => setExpanded(true)} />}
     {current && <>
       {brand?.family && <Text style={ui.note}>매머드커피와 익스프레스는 구분해 보관합니다. 쿠폰의 사용처를 확인해 주세요.</Text>}
-      {!brand && <Text style={ui.note}>현재 목록에 없는 항목입니다. 저장할 때의 이름과 금액은 유지돼요.</Text>}
+      {!brand && current.brandId && <Text style={ui.note}>현재 목록에 없는 항목입니다. 저장할 때의 이름과 금액은 유지돼요.</Text>}
       <Text style={ui.label}>혜택 유형</Text>
       {compact ? <View style={styles.benefitSegment}>{BENEFITS.map(([key,label]) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected:current.benefitType===key}} disabled={disabled} onPress={() => { if (current.benefitType !== key) onChange(chooseBenefit(form,key)); setMenuQuery(""); }} style={[styles.benefitOption,current.benefitType===key&&styles.benefitSelected]}><Text style={[styles.tabText,current.benefitType===key&&styles.tabTextSelected]}>{label}</Text></TouchableOpacity>)}</View>
         : <Choices options={BENEFITS} value={current.benefitType} disabled={disabled} onChange={(type) => { if (current.benefitType !== type) onChange(chooseBenefit(form, type)); setMenuQuery(""); }} />}

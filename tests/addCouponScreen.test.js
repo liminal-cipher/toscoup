@@ -394,7 +394,7 @@ test("photo OCR fills the editable details immediately without a raw-text confir
   expect(field("상품명").props.value).toBe("카페 아메리카노");
   const orderedFields = renderer.root.findAllByType("TextInput");
   expect(orderedFields.indexOf(field("상품명"))).toBeLessThan(orderedFields.indexOf(field("바코드 번호")));
-  expect(field("바코드 번호").props.value).toBe("1234-5678-9012");
+  expect(field("바코드 번호").props.value).toBe("123456789012");
   expect(field("만료일").props.value).toBe("2027-01-10");
   expect(button("원본 보기")).toBeDefined();
   await act(async () => button("원본 보기").props.onPress());
@@ -454,10 +454,12 @@ test("display-only barcode grouping never changes the actual draft or saved payl
   await act(async () => { field("상품명").props.onChangeText("Coffee"); field("바코드 번호").props.onFocus(); field("바코드 번호").props.onChangeText("001234567890"); field("만료일").props.onChangeText("2027-01-10"); });
   expect(field("바코드 번호").props.value).toBe("001234567890");
   await act(async () => field("바코드 번호").props.onBlur());
-  expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
+  expect(field("바코드 번호").props.value).toBe("001234567890");
   expect(localValues.get("draft:new").form.barcodeNumber).toBe("001234567890");
   const toggle = () => accessibleButton("표시용 하이픈");
-  expect(toggle().props.accessibilityState.checked).toBe(true);
+  expect(toggle().props.accessibilityState.checked).toBe(false);
+  await act(async () => toggle().props.onPress());
+  expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
   await act(async () => toggle().props.onPress());
   expect(field("바코드 번호").props.value).toBe("001234567890");
   await act(async () => toggle().props.onPress());
@@ -474,7 +476,7 @@ test("original hyphens, spaces, alphanumeric values and QR contents remain liter
   await act(async () => field("바코드 번호").props.onChangeText("AB-1234 5678"));
   expect(field("바코드 번호").props.value).toBe("AB-1234 5678");
   expect(accessibleButton("표시용 하이픈")).toBeUndefined();
-  await act(async () => button("CODE128 ▾").props.onPress());
+  await act(async () => button("바코드 형식 변경").props.onPress());
   await act(async () => button("QR").props.onPress());
   await act(async () => field("QR 내용").props.onChangeText("001234567890"));
   expect(field("QR 내용").props.value).toBe("001234567890");
@@ -583,4 +585,64 @@ test("barcode display setting survives draft and editing saved records without c
   expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "001234567890")).toBe(true);
   await act(async () => button("변경 저장").props.onPress());
   expect(firestore.updateCoupon).toHaveBeenCalledWith("format",expect.objectContaining({barcodeNumber:"001234567890",barcodeGrouping:false}),3);
+});
+
+
+test("a labelled unlisted product and recognised brand are filled as editable values", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("브랜드: 스타벅스\n상품명: 시즌 특별 음료\n쿠폰번호: 123456789012\n유효기간: 2027.01.10");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(field("상품명").props.value).toBe("시즌 특별 음료");
+  expect(localValues.get("draft:new").form.brand).toBe("스타벅스 시즌 특별 음료");
+  expect(localValues.get("draft:new").form.catalogue).toMatchObject({brandId:"starbucks",productId:null});
+  expect(field("바코드 번호").props.value).toBe("123456789012");
+  expect(button("바코드 형식 변경")).toBeTruthy();
+  expect(button("Code 128 (기본)")).toBeUndefined();
+});
+
+test("an explicit unlisted brand and product are kept in separate editable catalogue fields", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("교환처: 독립서점\n상품명: 책 교환권\n쿠폰번호: 123456789012\n유효기간: 2027.01.10");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(accessibleButton("브랜드 변경")).toBeTruthy();
+  expect(field("상품명").props.value).toBe("책 교환권");
+  expect(localValues.get("draft:new").form.brand).toBe("독립서점 책 교환권");
+  await reviewStep();
+  expect(button("쿠폰 등록")).toBeTruthy();
+});
+
+test("resume prompt is only shown before writing, and discarding is explicitly confirmed", async () => {
+  const draft = { form:{brand:"Old coupon",barcodeNumber:"12345678"}, revision:0 };
+  localValues.set("draft:new",draft);
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  expect(button("이어서 작성")).toBeTruthy();
+  expect(button("직접 입력")).toBeUndefined();
+  await act(async () => button("초안 삭제").props.onPress());
+  expect(localValues.get("draft:new")).toEqual(draft);
+  const actions = Alert.alert.mock.calls.at(-1)[2];
+  expect(actions.find(a=>a.style==="cancel")).toBeTruthy();
+  await act(async () => { await actions.find(a=>a.style==="destructive").onPress(); });
+  expect(localValues.get("draft:new")).toBeNull();
+  expect(button("이어서 작성")).toBeUndefined();
+  await infoStep();
+  expect(field("상품명").props.value).toBe("");
+  expect(button("초안 삭제")).toBeUndefined();
+});
+test("resuming an existing draft does not show its prompt during later steps", async () => {
+  localValues.set("draft:new",{form:{brand:"Existing",barcodeNumber:"12345678",expiryDay:"2027-01-10"},revision:0});
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => button("이어서 작성").props.onPress());
+  expect(field("상품명").props.value).toBe("Existing");
+  expect(button("이어서 작성")).toBeUndefined();
+  await reviewStep();
+  expect(button("이어서 작성")).toBeUndefined();
+  expect(button("쿠폰 등록")).toBeTruthy();
 });

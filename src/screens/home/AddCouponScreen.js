@@ -21,7 +21,7 @@ import { getWalletScope, assertWalletScope } from "../../services/walletSession"
 import { readLocal, writeLocal } from "../../services/localRecovery";
 import { retainImage, imageDataUri, uploadOriginal } from "../../services/imageService";
 import { recogniseImage } from "../../services/ocrService";
-import { parseVoucherText, extractVoucherFaceValue } from "../../utils/voucherParser";
+import { parseVoucherText, extractVoucherFaceValue, extractVoucherName, extractBarcodeType } from "../../utils/voucherParser";
 import { toDate, toDay, daysRemaining } from "../../utils/dateUtils";
 import { BARCODE_TYPES, PROVIDERS, normaliseCoupon } from "../../utils/couponModel";
 import { validateCouponDraft } from "../../utils/couponDraft";
@@ -31,7 +31,7 @@ import useCalendarClock from "../../hooks/useCalendarClock";
 
 // New coupons start without an expiry date: a guessed default would be saved
 // silently whenever the printed date was overlooked.
-const initialForm = () => ({ kind: "voucher", brand: "", barcodeNumber: "", barcodeType: "code128", barcodeGrouping: true, expiryDay: "",
+const initialForm = () => ({ kind: "voucher", brand: "", barcodeNumber: "", barcodeType: "code128", barcodeGrouping: false, expiryDay: "",
   provider: "other", conditions: "", sourceUrl: "", isUsed: false, image: null });
 export default function AddCouponScreen({ navigation, route }) {
   const { ui, quiet } = useWalletUi();
@@ -75,7 +75,7 @@ export default function AddCouponScreen({ navigation, route }) {
       const cached = validateCouponDraft(await readLocal(uid, section, null, scope));
       if (!active) return;
       if (record) {
-        setForm({ ...initialForm(), ...record, brand: displayCouponTitle(record), expiryDay: toDay(record.expiryDay || record.expiryDate) || "" });
+        setForm({ ...initialForm(), ...record, barcodeGrouping: record.barcodeGrouping ?? true, brand: displayCouponTitle(record), expiryDay: toDay(record.expiryDay || record.expiryDate) || "" });
         setRevision(record.revision || 0);
       }
       setDraft(cached); setReady(true);
@@ -111,7 +111,7 @@ export default function AddCouponScreen({ navigation, route }) {
     return () => sub.remove();
   }, [step, busy, processing, camera, originalOpen, reviewBarcodeOpen]);
   const next = () => {
-    if (!ready || busy || processing) return;
+    if (!ready || busy || processing || draft) return;
     setStepError(""); setSaveError("");
     if (step === 1) { setStep(2); return; }
     try {
@@ -130,23 +130,45 @@ export default function AddCouponScreen({ navigation, route }) {
     const raw = typeof input === "string" ? input : "";
     const parsed = parseVoucherText(raw);
     const fields = { catalogueSuggestionText: raw };
+    const recognisedName = extractVoucherName(raw);
     if (parsed.brand && !form.catalogue && !form.brand) {
       const match = !form.catalogueManual && matchOcrCatalogue(raw, parsed.brand);
       if (match) {
         // Brand-only recognition does not guess the benefit type, amount or
         // variant. A recognised product is an editable selection, not a sale.
         const faceValue = !match.product && !match.ambiguousProducts ? extractVoucherFaceValue(raw) : null;
-        const metadata = selectionMetadata(match.brand, match.product, null, match.product ? "product" : faceValue !== null ? "monetary" : null);
+        const explicitProduct = recognisedName && faceValue === null && !match.ambiguousProducts;
+        const product = match.product;
+        const metadata = selectionMetadata(match.brand, product, null, product || explicitProduct ? "product" : faceValue !== null ? "monetary" : null);
+        if (explicitProduct && (!product || recognisedName !== product.name)) {
+          // Keep a printed name (including printed options) instead of silently
+          // replacing it with an incomplete catalogue match.
+          metadata.productId = null;
+          metadata.snapshot.productName = recognisedName;
+        }
         if (faceValue !== null) metadata.money = { currency: "KRW", faceValue, balanceMode: "manual" };
         fields.catalogue = metadata;
         fields.brand = catalogueTitle(metadata);
         fields.catalogueSuggestionText = match.ambiguousProducts ? raw : "";
       } else if (new Set(catalogueSuggestions(raw, Infinity).map(({brand}) => brand.id)).size <= 1) {
-        fields.brand = parsed.brand;
+        const faceValue = extractVoucherFaceValue(raw);
+        if (!form.catalogueManual) {
+          fields.catalogue = { schemaVersion: 1, benefitType: faceValue !== null ? "monetary" : recognisedName ? "product" : null,
+            snapshot: { brandName: parsed.brand, productName: faceValue === null ? recognisedName || "" : "" },
+            ...(faceValue !== null ? { money: { currency: "KRW", faceValue, balanceMode: "manual" } } : {}) };
+          fields.brand = catalogueTitle(fields.catalogue);
+        } else fields.brand = recognisedName || parsed.brand;
       }
     }
+    if (!form.brand && !fields.brand && recognisedName) fields.brand = recognisedName;
     if (form.kind === "voucher" && parsed.barcodeNumber && !form.barcodeNumber) {
-      fields.barcodeNumber = parsed.barcodeNumber; fields.barcodeType = "code128";
+      fields.barcodeNumber = parsed.barcodeNumber;
+      const printedType = extractBarcodeType(raw);
+      fields.barcodeType = "code128";
+      if (printedType) {
+        try { barcodeSvg(parsed.barcodeNumber, printedType); fields.barcodeType = printedType; }
+        catch { /* Keep a valid default; the user can inspect the original. */ }
+      }
     }
     if (parsed.expiryDate && !form.expiryDay) fields.expiryDay = toDay(parsed.expiryDate);
     const filled = Object.keys(fields).some((key) => key !== "catalogueSuggestionText");
@@ -218,18 +240,27 @@ export default function AddCouponScreen({ navigation, route }) {
       try { await writeLocal(uid, section, null, scope); }
       catch { Alert.alert("저장 완료", "쿠폰은 저장됐지만 기기 초안을 정리하지 못했습니다. 같은 쿠폰은 중복 등록되지 않습니다."); }
       assertWalletScope(scope);
-      if (uploaded.localOnly) Alert.alert(scope.walletId ? "사진 원본은 별도 보관" : "원본은 이 기기에 보관됨", scope.walletId
+      if (uploaded.localOnly) Alert.alert(scope.walletId ? "사진 원본은 별도 보관" : "사진은 이 기기에만 저장됨", (scope.walletId
         ? "쿠폰은 저장됐습니다. Drive 원본 보관은 아직 완료되지 않았습니다. 사진을 등록한 기기에서 쿠폰함 관리에서 Drive를 열어 원본 업로드를 다시 시도해 주세요. 등록한 기기의 원본은 유지됩니다."
-        : "쿠폰은 저장됐습니다. 원본 이미지의 클라우드 보관은 확인하지 못했습니다. 쿠폰함 관리에서 이미지 포함 JSON 백업을 별도로 저장해 주세요.");
+        : "쿠폰은 등록됐어요. 사진은 이 기기에만 저장됐어요. 쿠폰 수정에서 다시 저장하거나 이미지 포함 백업을 만들어 주세요.") + (uploaded.failureCode ? `\n오류 코드: ${uploaded.failureCode}` : ""));
       navigation.goBack();
     } catch (e) { setSaveError(e.message); }
     finally { saving.current = false; setBusy(false); }
   };
+  const discardDraft = () => Alert.alert("초안을 삭제할까요?", "작성 중이던 내용만 삭제돼요. 등록한 쿠폰은 그대로예요.", [
+    { text: "취소", style: "cancel" },
+    { text: "삭제", style: "destructive", onPress: async () => {
+      setBusy(true);
+      try { assertWalletScope(scope); await writeLocal(uid, section, null, scope); assertWalletScope(scope); setDraft(null); }
+      catch (e) { setError(e.message); }
+      finally { setBusy(false); }
+    } },
+  ]);
   const remaining = daysRemaining(form.expiryDay, now);
   // Drafts store UTC ISO timestamps; show them in the device's local time.
   const draftSavedAt = toDate(draft?.savedAt)?.toLocaleString("ko-KR");
   const sections = ["등록 방법", "쿠폰 정보", "등록 확인"];
-  const locked = busy || processing || !ready;
+  const locked = busy || processing || !ready || !!draft;
   return <SafeAreaView style={journey.page}>
     <View style={journey.top}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="뒤로" disabled={busy || processing} style={journey.back} onPress={back}>
@@ -252,8 +283,9 @@ export default function AddCouponScreen({ navigation, route }) {
           setForm({ ...initialForm(), ...draft.form }); setRevision(draft.revision || 0);
           setDirty(true); setDraft(null); setStep(2); setStepError("");
         }} />
+        <TouchableOpacity accessibilityRole="button" disabled={busy} style={journey.textAction} onPress={discardDraft}><Text style={ui.error}>초안 삭제</Text></TouchableOpacity>
       </View>}
-      {step === 1 && <>
+      {step === 1 && !draft && <>
         <View style={journey.kindGroup}>
           <Text accessibilityRole="header" style={journey.sectionLabel}>쿠폰 종류</Text>
           <View style={journey.choiceStack}>
@@ -281,7 +313,7 @@ export default function AddCouponScreen({ navigation, route }) {
           </View>
         </View>
       </>}
-      {step === 2 && <>
+      {step === 2 && !draft && <>
         {!!importNotice && <View style={journey.importNotice} accessibilityLiveRegion="polite">
           <Text style={[journey.importTitle,importNotice.startsWith("인식 실패") && ui.error]}>{importNotice}</Text>
           {!!preview && <TouchableOpacity accessibilityRole="button" onPress={() => setOriginalOpen(true)} style={journey.textAction}><Text style={journey.actionText}>원본 보기</Text></TouchableOpacity>}
@@ -290,10 +322,10 @@ export default function AddCouponScreen({ navigation, route }) {
         <BrandPicker form={form} onChange={changeFields} uid={uid} disabled={locked} compact />
         {!form.catalogue && <Field label={form.kind === "external" ? "혜택 이름" : "상품명"} value={form.brand} placeholder={form.kind === "external" ? "혜택 이름 입력" : "상품명 입력"} onChangeText={(v) => change("brand", v)} maxLength={200} editable={!locked} />}
         {form.kind === "voucher" ? <>
-          <BarcodeNumberField type={form.barcodeType} value={form.barcodeNumber} grouping={form.barcodeGrouping !== false} onToggleGrouping={(enabled) => change("barcodeGrouping", enabled)}
-            labelAccessory={<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:typeOpen}} style={journey.textAction} onPress={() => setTypeOpen(!typeOpen)}><Text style={journey.actionText}>{form.barcodeType.toUpperCase()} {typeOpen ? "▴" : "▾"}</Text></TouchableOpacity>}
+          <BarcodeNumberField type={form.barcodeType} value={form.barcodeNumber} grouping={form.barcodeGrouping === true} onToggleGrouping={(enabled) => change("barcodeGrouping", enabled)}
+            labelAccessory={<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:typeOpen}} disabled={locked} style={journey.textAction} onPress={() => setTypeOpen(!typeOpen)}><Text style={journey.actionText}>{typeOpen ? "형식 접기" : "바코드 형식 변경"}</Text></TouchableOpacity>}
             onChange={(v) => change("barcodeNumber", v)} disabled={locked} />
-          {typeOpen && <Choices options={BARCODE_TYPES.map((t) => [t, t.toUpperCase()])} value={form.barcodeType} onChange={(v) => {change("barcodeType", v);setTypeOpen(false);}} disabled={locked} />}
+          {typeOpen && <><Text style={ui.note}>스캔한 바코드는 원래 형식을 유지해요. 다를 때만 변경하세요.</Text><Choices options={BARCODE_TYPES.map((t) => [t, t === "code128" ? "Code 128 (기본)" : t === "qr" ? "QR" : t.replace("_", "-").toUpperCase()])} value={form.barcodeType} onChange={(v) => {change("barcodeType", v);setTypeOpen(false);}} disabled={locked} /></>}
         </> : <>
           <Text style={journey.label}>사용할 앱</Text>
           <Choices options={Object.entries(PROVIDERS).map(([key,p]) => [key,p.label])} value={form.provider} onChange={(provider) => changeFields({provider,sourceUrl:PROVIDERS[provider].url})} disabled={locked}/>
@@ -327,7 +359,7 @@ export default function AddCouponScreen({ navigation, route }) {
         </>}
       </>}
     </ScrollView>
-    {step > 1 && <View style={journey.footer}>
+    {step > 1 && !draft && <View style={journey.footer}>
       {!!stepError && <Text accessibilityRole="alert" style={ui.error}>{stepError}</Text>}
       {!!saveError && <Text accessibilityRole="alert" style={ui.error}>{saveError}</Text>}
       <View style={journey.footerRow}>
