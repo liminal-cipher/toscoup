@@ -46,13 +46,13 @@ test("cloud builds cannot fall back to a local environment file", () => {
   expect(result.stderr).toContain("EXPO_PUBLIC_FIREBASE_APP_ID: missing");
 });
 
-test("Tuck branding keeps the same Android identity and EAS project with full-size launcher artwork", () => {
+test("ToScoup branding keeps the same Android identity and EAS project with full-size launcher artwork", () => {
   const fs = require("node:fs");
-  expect(app.expo.name).toBe("Tuck");
+  expect(app.expo.name).toBe("ToScoup");
   expect(app.expo.slug).toBe("wallet-sync");
   expect(app.expo.android.package).toBe("com.liminalcipher.walletsync");
   expect(app.expo.extra.eas.projectId).toBe("213483bd-04bc-4256-977a-4300d56de94a");
-  expect(app.expo.android.adaptiveIcon.backgroundColor).toBe("#175BDD");
+  expect(app.expo.android.adaptiveIcon.backgroundColor).toBe("#A3C9F7");
   for (const [asset, size, colourType] of [
     [app.expo.icon,1024,2],[app.expo.android.adaptiveIcon.foregroundImage,1024,6],
     [app.expo.splash.image,1024,6],[app.expo.web.favicon,64,6],
@@ -63,4 +63,23 @@ test("Tuck branding keeps the same Android identity and EAS project with full-si
     expect(png.readUInt32BE(20)).toBe(size);
     expect(png[25]).toBe(colourType);
   }
+});
+
+test("adaptive launcher artwork fits the central safe circle", () => {
+  const fs = require("node:fs");
+  const { PNG } = require("pngjs");
+  const file = path.resolve(__dirname, "..", app.expo.android.adaptiveIcon.foregroundImage);
+  const image = PNG.sync.read(fs.readFileSync(file));
+  const radius = image.width * 33 / 108;
+  let visiblePixels = 0;
+  let maxRadius = 0;
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      if (image.data[(y * image.width + x) * 4 + 3] === 0) continue;
+      visiblePixels += 1;
+      maxRadius = Math.max(maxRadius, Math.hypot(x + 0.5 - image.width / 2, y + 0.5 - image.height / 2));
+    }
+  }
+  expect(visiblePixels).toBeGreaterThan(0);
+  expect(maxRadius).toBeLessThanOrEqual(radius);
 });

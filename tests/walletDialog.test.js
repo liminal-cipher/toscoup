@@ -4,7 +4,7 @@ const React = require("react");
 const {act,create}=require("react-test-renderer");
 const Provider=require("../src/components/WalletDialogProvider").default;
 const {Alert}=require("../src/utils/feedback");
-test("Tuck dialogs replace native alerts, preserve queue order, and cancel safely",async()=>{
+test("ToScoup dialogs replace native alerts, preserve queue order, and cancel safely",async()=>{
   let r; const action=jest.fn(), cancel=jest.fn();
   await act(async()=>{r=create(React.createElement(Provider,null,React.createElement("View")));});
   await act(async()=>{ Alert.alert("First","Body",[{text:"취소",style:"cancel",onPress:cancel},{text:"삭제",style:"destructive",onPress:action}]); Alert.alert("Second","Body"); });

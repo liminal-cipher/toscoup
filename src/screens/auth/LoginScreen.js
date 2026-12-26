@@ -50,7 +50,7 @@ export default function LoginScreen({ navigation }) {
       <View style={styles.content}>
         <View style={styles.header}>
           <Image accessibilityIgnoresInvertColors accessible={false} source={require("../../../assets/splash-icon.png")} style={styles.brandIcon} />
-          <Text style={styles.logoBadge}>Tuck</Text>
+          <Text style={styles.logoBadge}>ToScoup</Text>
           <Text style={styles.title}>로그인</Text>
         </View>
 

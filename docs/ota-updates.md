@@ -1,6 +1,6 @@
 # Android updates
 
-Tuck uses Expo Update with the existing EAS project and the internal preview
+ToScoup uses Expo Update with the existing EAS project and the internal preview
 channel. APK version code 4 is the first configured binary; earlier APKs cannot
 receive these updates. The package and signing identity must remain unchanged.
 

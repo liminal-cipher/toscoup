@@ -1,4 +1,4 @@
-# Tuck
+# ToScoup
 
 > A cross-platform coupon wallet that tracks voucher expiry dates and renders scannable barcodes.
 
@@ -10,7 +10,7 @@
 
 Gift vouchers arrive as images in chat rooms and end up buried in the camera roll. The gallery does not know that a picture is worth money, so it cannot sort by expiry date, cannot tell which ones are already spent, and cannot warn that one runs out this week. The value quietly expires.
 
-Tuck treats a coupon as a record instead of a photo: it has a brand, a barcode, an expiry date, and a used-or-not state, and those are the four things the app is built around.
+ToScoup treats a coupon as a record instead of a photo: it has a brand, a barcode, an expiry date, and a used-or-not state, and those are the four things the app is built around.
 
 ## What It Does
 
@@ -22,7 +22,7 @@ Tuck treats a coupon as a record instead of a photo: it has a brand, a barcode, 
 
 The interface is in Korean. Each account only ever loads its own coupons. Azure is the default theme, with six presets and custom HEX colours stored per device.
 
-Tuck was previously named WalletSync. The repository, package ID and backup identifiers are unchanged for compatibility.
+ToScoup was previously named WalletSync, then Tuck. The Android package ID, Expo project and backup identifiers remain unchanged for compatibility.
 
 Browser captures below use local emulators and synthetic vouchers. The brand
 picker capture renders the real registration component in a layout harness.
@@ -49,7 +49,7 @@ graph TD
 Coupon state is synced via Firestore `onSnapshot` real-time listeners, with pull-to-refresh (`RefreshControl`) as a manual fallback. Transactions reserve voucher identities, check revisions and archive the previous document before each change. Removal moves a record to trash. Native recovery copies use alternating files; web recovery uses IndexedDB.
 
 ```text
-wallet-sync/
+toscoup/
 ├── App.js                        # Root component, auth-based navigation
 ├── firestore.rules               # Firestore security rules
 ├── src/
@@ -141,8 +141,8 @@ for local compilation. The [Android preview guide](docs/android-preview.md)
 describes the standalone APK profile and required Firebase/EAS setup.
 
 ```bash
-git clone https://github.com/liminal-cipher/wallet-sync.git
-cd wallet-sync
+git clone https://github.com/liminal-cipher/toscoup.git
+cd toscoup
 npm install
 ```
 
