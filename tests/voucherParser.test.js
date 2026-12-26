@@ -155,3 +155,19 @@ describe("voucherParser", () => {
     });
   });
 });
+
+describe("explicit voucher face values", () => {
+  const { extractVoucherFaceValue } = require("../src/utils/voucherParser");
+  test.each([
+    ["다이소 10,000원권",10000],
+    ["쿠폰 금액: 5000원",5000],
+    ["상품권 금액: 10,000원\n구매 가격 9,000원",10000],
+    ["판매 가격: 5,000원",null],
+    ["할인 5,000원권",null],
+    ["정가 4,500원",null],
+    ["10,000원권\n20,000원권",null],
+    ["바코드 123456789012",null],
+  ])("reads only an explicit unambiguous denomination (%s)", (text, expected) => {
+    expect(extractVoucherFaceValue(text)).toBe(expected);
+  });
+});

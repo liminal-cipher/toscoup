@@ -14,6 +14,7 @@ jest.mock("../src/services/localRecovery", () => ({ readLocal: jest.fn(), writeL
 jest.mock("../src/services/imageService", () => ({ retainImage: jest.fn(), imageDataUri: jest.fn(), uploadOriginal: jest.fn() }));
 jest.mock("../src/services/ocrService", () => ({ recogniseImage: jest.fn() }));
 jest.mock("../src/hooks/useCalendarClock", () => ({ __esModule: true, default: () => new Date(2026, 9, 17) }));
+jest.mock("../src/components/WalletIcon", () => ({ __esModule: true, default: () => null }));
 jest.mock("../src/components/BarcodeRenderer", () => ({ __esModule: true, default: () => null }));
 jest.mock("../src/utils/feedback", () => ({ Alert: { alert: jest.fn() } }));
 const React = require("react");
@@ -31,7 +32,7 @@ let renderer, navigation, localValues;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const field = (label) => renderer.root.findAllByType("TextInput").find((node) => node.props.accessibilityLabel === label);
 const button = (label) => renderer.root.findAllByType("TouchableOpacity").find((node) => node.findAllByType("Text").some((text) => text.children.join("") === label));
-const infoStep = async () => { if (button("직접 입력") && !field("쿠폰 이름")) await act(async () => button("직접 입력").props.onPress()); };
+const infoStep = async () => { if (button("직접 입력") && !field("상품명")) await act(async () => button("직접 입력").props.onPress()); };
 const reviewStep = async () => { await act(async () => button("다음").props.onPress()); };
 const browse = async () => { await act(async () => button("브랜드 검색 (선택)").props.onPress()); };
 const accessibleButton = (label) => renderer.root.findAllByType("TouchableOpacity").find((node) => node.props.accessibilityLabel === label);
@@ -88,7 +89,7 @@ test("unfinished text and amount buffers remain recoverable, including older dra
   expect(renderer.root.findAllByType("Text").some((node) => node.children.join("") === "작성 중이던 쿠폰이 있어요.")).toBe(true);
   await act(async () => button("이어서 작성").props.onPress());
   expect(field("만료일").props.value).toBe("2026-");
-  expect(field("쿠폰 이름").props.value).toBe("");
+  expect(field("상품명").props.value).toBe("");
   expect(localValues.get("draft:new").form.catalogueMoneyInput.faceValue).toBe("10x");
 });
 test("a new coupon starts without an expiry date and cannot be saved until one is entered", async () => {
@@ -97,7 +98,7 @@ test("a new coupon starts without an expiry date and cannot be saved until one i
   await infoStep();
   expect(field("만료일").props.value).toBe("");
   await act(async () => {
-    field("쿠폰 이름").props.onChangeText("Coffee");
+    field("상품명").props.onChangeText("Coffee");
     field("바코드 번호").props.onChangeText("AB-12 34");
   });
   await reviewStep();
@@ -116,7 +117,7 @@ test("rapid save taps submit once, and a network failure leaves the draft and in
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
   await infoStep();
   await act(async () => {
-    field("쿠폰 이름").props.onChangeText("Coffee");
+    field("상품명").props.onChangeText("Coffee");
     field("바코드 번호").props.onChangeText("AB-12 34");
     field("만료일").props.onChangeText("2027-01-01");
   });
@@ -136,7 +137,7 @@ test("switching wallets while saving cannot submit a private form into the share
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
   await infoStep();
   await act(async () => {
-    field("쿠폰 이름").props.onChangeText("Private coffee");
+    field("상품명").props.onChangeText("Private coffee");
     field("바코드 번호").props.onChangeText("private-123");
     field("만료일").props.onChangeText("2027-01-01");
   });
@@ -152,7 +153,7 @@ test("editing submits the observed revision and clears its own draft only after 
   firestore.getCoupon.mockResolvedValue({ id: "coupon-1", brand: "Coffee", barcodeNumber: "AB-12 34", expiryDay: "2027-01-01", revision: 3 });
   firestore.updateCoupon.mockResolvedValue();
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: { params: { id: "coupon-1" } } })); await flush(); });
-  await act(async () => { field("쿠폰 이름").props.onChangeText("Bakery"); });
+  await act(async () => { field("상품명").props.onChangeText("Bakery"); });
   await reviewStep();
   await act(async () => { await button("변경 저장").props.onPress(); });
   expect(firestore.updateCoupon).toHaveBeenCalledWith("coupon-1", expect.objectContaining({ brand: "Bakery", barcodeNumber: "AB-12 34" }), 3);
@@ -194,8 +195,10 @@ test("the unchanged editor and its recovery draft preserve catalogue metadata on
   firestore.getCoupon.mockResolvedValue({ id: "catalogue-coupon", brand: "Custom title", barcodeNumber: "AB-12 34", expiryDay: "2027-01-01", revision: 3, catalogue: metadata });
   firestore.updateCoupon.mockRejectedValue(new Error("Offline"));
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: { params: { id: "catalogue-coupon" } } })); await flush(); });
-  await act(async () => { field("쿠폰 이름").props.onChangeText("My own title"); });
   await reviewStep();
+  await act(async () => button("추가 정보 (선택)").props.onPress());
+  expect(field("쿠폰 이름 (선택)").props.value).toBe("Custom title");
+  await act(async () => { field("쿠폰 이름 (선택)").props.onChangeText("My own title"); });
   await act(async () => { await button("변경 저장").props.onPress(); });
   expect(firestore.updateCoupon).toHaveBeenCalledWith("catalogue-coupon", expect.objectContaining({ brand: "My own title", catalogue: metadata }), 3);
   expect(local.writeLocal).toHaveBeenLastCalledWith("owner", "draft:catalogue-coupon", expect.objectContaining({ form: expect.objectContaining({ catalogue: metadata }) }), expect.objectContaining({ walletId: null }));
@@ -216,7 +219,8 @@ test("brand and product search registers a generated title without typing one", 
   await browse();
   await act(async () => { field("브랜드 또는 메뉴 검색").props.onChangeText("폴바셋룽고"); });
   await act(async () => { accessibleButton("폴 바셋 룽고 선택").props.onPress(); });
-  expect(field("쿠폰 이름").props.value).toBe("폴 바셋 룽고");
+  expect(field("상품명").props.value).toBe("룽고");
+  expect(localValues.get("draft:new").form.brand).toBe("폴 바셋 룽고");
   await act(async () => { field("바코드 번호").props.onChangeText("00-12 34"); field("만료일").props.onChangeText("2027-01-01"); });
   await reviewStep();
   await act(async () => { await button("쿠폰 등록").props.onPress(); });
@@ -247,7 +251,8 @@ test("a retail amount voucher needs no menu and preserves zero separately from u
   await browse();
   await act(async () => { accessibleButton("다이소 선택").props.onPress(); });
   expect(field("메뉴 검색")).toBeUndefined();
-  await act(async () => { button("10,000원 입력").props.onPress(); });
+  await act(async () => { field("쿠폰 금액 (원)").props.onChangeText("10000"); });
+  await act(async () => button("추가 정보 (선택)").props.onPress());
   await act(async () => { field("남은 금액 (원)").props.onChangeText("0"); });
   await act(async () => { field("바코드 번호").props.onChangeText("V-00 123"); field("만료일").props.onChangeText("2027-01-01"); });
   await reviewStep();
@@ -275,8 +280,9 @@ test("changing brands clears incompatible product and size selections without ch
   await act(async () => { accessibleButton("폴 바셋 선택").props.onPress(); });
   await act(async () => { button("메뉴 찾기").props.onPress(); });
   await act(async () => { button("아이스 카페라떼").props.onPress(); });
+  await act(async () => button("추가 정보 (선택)").props.onPress());
   await act(async () => { button("Grand").props.onPress(); });
-  await act(async () => { field("바코드 번호").props.onChangeText("00-12 34"); button("브랜드 변경").props.onPress(); });
+  await act(async () => { field("바코드 번호").props.onChangeText("00-12 34"); accessibleButton("브랜드 변경").props.onPress(); });
   await act(async () => { accessibleButton("다이소 선택").props.onPress(); });
   expect(localValues.get("draft:new").form.catalogue).toMatchObject({ brandId: "daiso", productId: null, variantId: null });
   expect(field("바코드 번호").props.value).toBe("00-12 34");
@@ -286,11 +292,15 @@ test("OCR proposes a new brand without silently replacing an existing selection"
   firestore.getCoupon.mockResolvedValue({ ...chooseCatalogue({ brand: "", barcodeNumber: "AB-1234", expiryDay: "2027-01-01" }, "paul-bassett", "lungo"), id: "old", revision: 1 });
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: { params: { id: "old" } } })); await flush(); });
   await act(async () => button("이전").props.onPress());
-  await act(async () => { button("문자 붙여넣기").props.onPress(); });
-  await act(async () => { field("쿠폰 내용").props.onChangeText("메가커피 아메리카노"); });
-  await act(async () => { button("입력란에 채우기").props.onPress(); });
-  expect(field("쿠폰 이름").props.value).toBe("폴 바셋 룽고");
-  expect(button("후보: 메가MGC커피 아메리카노")).toBeTruthy();
+  require("expo-image-picker").launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  require("../src/services/ocrService").recogniseImage.mockResolvedValueOnce("메가커피 아메리카노");
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(field("상품명").props.value).toBe("룽고");
+  expect(localValues.get("draft:old").form.brand).toBe("폴 바셋 룽고");
+  expect(button("후보: 메가MGC커피 아메리카노")).toBeUndefined();
+  await act(async () => accessibleButton("브랜드 변경").props.onPress());
+  expect(button("메가MGC커피 아메리카노")).toBeTruthy();
 });
 test("failure to remember a saved brand does not resubmit or report the coupon as unsaved", async () => {
   firestore.addCoupon.mockResolvedValue({ id: "saved" });
@@ -312,9 +322,9 @@ test("failure to remember a saved brand does not resubmit or report the coupon a
 
 test("wizard back and next preserve an unfinished coupon without committing it", async () => {
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
-  expect(field("쿠폰 이름")).toBeUndefined();
+  expect(field("상품명")).toBeUndefined();
   await infoStep();
-  await act(async () => { field("쿠폰 이름").props.onChangeText("Coffee"); field("바코드 번호").props.onChangeText("AB-12 34"); field("만료일").props.onChangeText("2027-01-01"); });
+  await act(async () => { field("상품명").props.onChangeText("Coffee"); field("바코드 번호").props.onChangeText("AB-12 34"); field("만료일").props.onChangeText("2027-01-01"); });
   await act(async () => button("이전").props.onPress());
   await infoStep();
   expect(field("바코드 번호").props.value).toBe("AB-12 34");
@@ -322,13 +332,17 @@ test("wizard back and next preserve an unfinished coupon without committing it",
   await reviewStep();
   expect(firestore.addCoupon).not.toHaveBeenCalled();
   await act(async () => button("이전").props.onPress());
-  expect(field("쿠폰 이름").props.value).toBe("Coffee");
+  expect(field("상품명").props.value).toBe("Coffee");
   expect(localValues.get("draft:new").form.barcodeNumber).toBe("AB-12 34");
 });
 test("external benefit path skips barcode and only stores on explicit final save", async () => {
   firestore.addCoupon.mockResolvedValue({id:"external"});
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
+  expect(button("문자 붙여넣기")).toBeUndefined();
+  expect(button("바코드 스캔")).toBeDefined();
   await act(async () => button("앱 전용 혜택").props.onPress());
+  expect(button("바코드 스캔")).toBeUndefined();
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "바코드 없이 해당 앱에서 사용하는 혜택")).toBe(true);
   await act(async () => button("직접 입력").props.onPress());
   expect(field("바코드 번호")).toBeUndefined();
   await act(async () => { field("혜택 이름").props.onChangeText("이벤트"); field("만료일").props.onChangeText("2027-01-01"); });
@@ -346,7 +360,7 @@ test("attaching a photo at final review does not reopen OCR or change the valida
   images.imageDataUri.mockResolvedValueOnce("data:image/png;base64,DEMO");
   await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
   await infoStep();
-  await act(async () => { field("쿠폰 이름").props.onChangeText("Coffee"); field("바코드 번호").props.onChangeText("AB-12 34"); field("만료일").props.onChangeText("2027-01-01"); });
+  await act(async () => { field("상품명").props.onChangeText("Coffee"); field("바코드 번호").props.onChangeText("AB-12 34"); field("만료일").props.onChangeText("2027-01-01"); });
   await reviewStep();
   await act(async () => button("추가 정보 (선택)").props.onPress());
   await act(async () => { await button("사진 첨부").props.onPress(); await flush(); });
@@ -354,4 +368,197 @@ test("attaching a photo at final review does not reopen OCR or change the valida
   expect(button("쿠폰 등록")).toBeDefined();
   expect(localValues.get("draft:new").form).toMatchObject({barcodeNumber:"AB-12 34",image});
   expect(firestore.addCoupon).not.toHaveBeenCalled();
+});
+
+test("photo OCR fills the editable details immediately without a raw-text confirmation dialog", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  const image = {id:"12345678-1234-4234-8234-123456789abc",ownerId:"owner",mime:"image/png",cloudPath:null};
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo",mimeType:"image/png"}]});
+  images.retainImage.mockResolvedValueOnce(image);
+  images.imageDataUri.mockResolvedValueOnce("data:image/png;base64,DEMO");
+  ocr.recogniseImage.mockResolvedValueOnce("스타벅스 카페 아메리카노\n쿠폰번호: 1234-5678-9012\n유효기간: 2027.01.10");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(field("쿠폰 내용")).toBeUndefined();
+  expect(field("쿠폰 이름")).toBeUndefined();
+  expect(field("쿠폰 이름 (선택)")).toBeUndefined();
+  expect(localValues.get("draft:new").form.brand).toBe("스타벅스 카페 아메리카노");
+  expect(accessibleButton("브랜드 변경")).toBeDefined();
+  expect(localValues.get("draft:new").form.catalogue).toMatchObject({brandId:"starbucks",productId:"americano",variantId:null});
+  expect(button("후보: 스타벅스 카페 아메리카노")).toBeUndefined();
+  expect(field("상품명").props.value).toBe("카페 아메리카노");
+  expect(field("쿠폰 금액 (원)")).toBeUndefined();
+  expect(button("상품 및 금액 수정")).toBeUndefined();
+  await act(async()=>button("메뉴 교환권").props.onPress());
+  expect(field("상품명").props.value).toBe("카페 아메리카노");
+  const orderedFields = renderer.root.findAllByType("TextInput");
+  expect(orderedFields.indexOf(field("상품명"))).toBeLessThan(orderedFields.indexOf(field("바코드 번호")));
+  expect(field("바코드 번호").props.value).toBe("1234-5678-9012");
+  expect(field("만료일").props.value).toBe("2027-01-10");
+  expect(button("원본 보기")).toBeDefined();
+  await act(async () => button("원본 보기").props.onPress());
+  expect(renderer.root.findAllByType("Image").some(i => i.props.source.uri === "data:image/png;base64,DEMO")).toBe(true);
+  await act(async () => button("닫기").props.onPress());
+  await act(async () => field("상품명").props.onChangeText("커피"));
+  expect(localValues.get("draft:new").form).toMatchObject({brand:"스타벅스 커피",image});
+  expect(firestore.addCoupon).not.toHaveBeenCalled();
+});
+
+test("partial OCR leaves uncertain expiry blank and permits manual correction", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://partial"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("메가커피\n쿠폰번호 123456789012\n2027-01-10 2027-02-15");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); });
+  expect(field("상품명").props.value).toBe("");
+  expect(localValues.get("draft:new").form.brand).toBe("메가MGC커피");
+  expect(field("만료일").props.value).toBe("");
+  await reviewStep();
+  expect(button("쿠폰 등록")).toBeUndefined();
+});
+
+test("OCR failure keeps the original and goes to manual fields instead of trapping the user", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  const image = {id:"12345678-1234-4234-8234-123456789abc",ownerId:"owner",mime:"image/png",cloudPath:null};
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://failure"}]});
+  images.retainImage.mockResolvedValueOnce(image);
+  images.imageDataUri.mockResolvedValueOnce("data:image/png;base64,DEMO");
+  ocr.recogniseImage.mockRejectedValueOnce(new Error("OCR unavailable"));
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(field("상품명").props.value).toBe("");
+  expect(localValues.get("draft:new").form.image).toEqual(image);
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("").includes("사진은 보관했어요"))).toBe(true);
+  expect(firestore.addCoupon).not.toHaveBeenCalled();
+});
+
+test("cancelling image selection stays on the method list and does not invoke OCR", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:true});
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); });
+  expect(field("상품명")).toBeUndefined();
+  expect(button("직접 입력")).toBeDefined();
+  expect(ocr.recogniseImage).not.toHaveBeenCalled();
+});
+
+test("display-only barcode grouping never changes the actual draft or saved payload", async () => {
+  firestore.addCoupon.mockResolvedValue({id:"grouping-test"});
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await infoStep();
+  await act(async () => { field("상품명").props.onChangeText("Coffee"); field("바코드 번호").props.onFocus(); field("바코드 번호").props.onChangeText("001234567890"); field("만료일").props.onChangeText("2027-01-10"); });
+  expect(field("바코드 번호").props.value).toBe("001234567890");
+  await act(async () => field("바코드 번호").props.onBlur());
+  expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
+  expect(localValues.get("draft:new").form.barcodeNumber).toBe("001234567890");
+  const toggle = () => accessibleButton("표시용 하이픈");
+  expect(toggle().props.accessibilityState.checked).toBe(true);
+  await act(async () => toggle().props.onPress());
+  expect(field("바코드 번호").props.value).toBe("001234567890");
+  await act(async () => toggle().props.onPress());
+  expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
+  await reviewStep();
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "001234567890")).toBe(true);
+  await act(async () => button("쿠폰 등록").props.onPress());
+  expect(firestore.addCoupon).toHaveBeenCalledWith(expect.objectContaining({barcodeNumber:"001234567890"}));
+});
+
+test("original hyphens, spaces, alphanumeric values and QR contents remain literal", async () => {
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await infoStep();
+  await act(async () => field("바코드 번호").props.onChangeText("AB-1234 5678"));
+  expect(field("바코드 번호").props.value).toBe("AB-1234 5678");
+  expect(accessibleButton("표시용 하이픈")).toBeUndefined();
+  await act(async () => button("CODE128 ▾").props.onPress());
+  await act(async () => button("QR").props.onPress());
+  await act(async () => field("QR 내용").props.onChangeText("001234567890"));
+  expect(field("QR 내용").props.value).toBe("001234567890");
+  expect(accessibleButton("표시용 하이픈")).toBeUndefined();
+});
+
+test("recognising a brand without a known product fills the brand but never guesses the benefit type", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("배민\n쿠폰번호 123456789012\n유효기간: 2027.01.10");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(field("상품명").props.value).toBe("");
+  expect(localValues.get("draft:new").form.brand).toBe("배달의민족");
+  expect(localValues.get("draft:new").form.catalogue).toMatchObject({brandId:"baemin",productId:null,benefitType:null,money:null});
+  await reviewStep();
+  expect(button("쿠폰 등록")).toBeDefined();
+  expect(firestore.addCoupon).not.toHaveBeenCalled();
+});
+
+test("two recognised brands require a choice instead of assigning one automatically", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("스타벅스 메가커피\n쿠폰번호 123456789012\n유효기간: 2027.01.10");
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(localValues.get("draft:new").form.catalogue).toBeUndefined();
+  expect(field("상품명").props.value).toBe("");
+  expect(button("브랜드 검색 (선택)")).toBeDefined();
+  await browse();
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("")==="사진에서 찾은 항목")).toBe(true);
+});
+
+test("explicit OCR face value is shown directly, editable, and saved without guessing the balance", async () => {
+  const picker = require("expo-image-picker");
+  const ocr = require("../src/services/ocrService");
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({canceled:false,assets:[{uri:"fixture://photo"}]});
+  images.retainImage.mockResolvedValueOnce(null);
+  ocr.recogniseImage.mockResolvedValueOnce("다이소 10,000원권\n쿠폰번호 123456789012\n유효기간: 2027.01.10");
+  firestore.addCoupon.mockResolvedValue({id:"value"});
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{}})); await flush(); });
+  await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
+  expect(localValues.get("draft:new").form.brand).toBe("다이소 10,000원 금액권");
+  expect(field("쿠폰 금액 (원)").props.value).toBe("10000");
+  expect(field("남은 금액 (원)")).toBeUndefined();
+  await act(async () => button("추가 정보 (선택)").props.onPress());
+  expect(field("남은 금액 (원)").props.value).toBe("");
+  await act(async () => button("추가 정보 접기").props.onPress());
+  expect(field("상품명")).toBeUndefined();
+  const orderedFields = renderer.root.findAllByType("TextInput");
+  expect(orderedFields.indexOf(field("쿠폰 금액 (원)"))).toBeLessThan(orderedFields.indexOf(field("바코드 번호")));
+  await act(async () => field("쿠폰 금액 (원)").props.onChangeText("15000"));
+  await reviewStep();
+  await act(async () => button("쿠폰 등록").props.onPress());
+  expect(firestore.addCoupon.mock.calls.at(-1)[0]).toMatchObject({ brand:"다이소 15,000원 금액권", catalogue:{benefitType:"monetary",money:{faceValue:15000,remainingBalance:null}} });
+});
+
+test("manual product name alone saves a coupon without a catalogue brand", async () => {
+  firestore.addCoupon.mockResolvedValue({ id: "manual" });
+  await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
+  await infoStep();
+  await act(async () => { field("상품명").props.onChangeText("독립 서점 상품권"); field("바코드 번호").props.onChangeText("AB-1234"); field("만료일").props.onChangeText("2027-01-10"); });
+  await reviewStep();
+  expect(field("쿠폰 이름 (선택)")).toBeUndefined();
+  await act(async () => button("쿠폰 등록").props.onPress());
+  expect(firestore.addCoupon.mock.calls.at(-1)[0]).toMatchObject({brand:"독립 서점 상품권",catalogue:null});
+});
+test("a generated title is visible at review and a custom title can be reset", async () => {
+  await act(async () => { renderer = create(React.createElement(Screen, { navigation, route: {} })); await flush(); });
+  await infoStep();
+  await browse();
+  await act(async () => accessibleButton("폴 바셋 선택").props.onPress());
+  await act(async () => { field("상품명").props.onChangeText("특별 커피"); field("바코드 번호").props.onChangeText("AB-1234"); field("만료일").props.onChangeText("2027-01-10"); });
+  expect(localValues.get("draft:new").form.brand).toBe("폴 바셋 특별 커피");
+  expect(field("쿠폰 이름 (선택)")).toBeUndefined();
+  await reviewStep();
+  expect(renderer.root.findAllByType("Text").some(n=>n.children.join("")==="폴 바셋 특별 커피")).toBe(true);
+  await act(async () => button("추가 정보 (선택)").props.onPress());
+  await act(async () => field("쿠폰 이름 (선택)").props.onChangeText("내 커피"));
+  expect(localValues.get("draft:new").form.brand).toBe("내 커피");
+  await act(async () => button("자동 이름 사용").props.onPress());
+  expect(localValues.get("draft:new").form.brand).toBe("폴 바셋 특별 커피");
 });

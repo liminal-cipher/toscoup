@@ -50,7 +50,7 @@ export function searchCatalogue(query = "", { category = "all", ids = null } = {
   }
   return results;
 }
-export function catalogueSuggestions(text) {
+export function catalogueSuggestions(text, limit = 6) {
   const compact = normaliseSearch(text);
   return catalogue.brands.filter((brand) => brand.state === "active" && [brand.name, ...brand.aliases]
     .some((alias) => normaliseSearch(alias).length >= 2 && compact.includes(normaliseSearch(alias))))
@@ -58,5 +58,18 @@ export function catalogueSuggestions(text) {
       const products = brand.products.filter((product) => product.state === "active" && [product.name, ...product.aliases]
         .some((alias) => normaliseSearch(alias).length >= 2 && compact.includes(normaliseSearch(alias))));
       return products.length ? products.sort((a, b) => b.name.length - a.name.length).map((product) => ({ brand, product })) : [{ brand, product: null }];
-    }).slice(0, 6);
+    }).slice(0, limit);
+}
+
+
+// OCR suggestions are not automatically authoritative. Only a single matched
+// brand that agrees with the independently parsed brand can be filled in.
+// A product is selected only when it is uniquely identified within that brand.
+export function matchOcrCatalogue(text, parsedBrand) {
+  const candidates = catalogueSuggestions(text, Infinity);
+  if (new Set(candidates.map(({brand}) => brand.id)).size !== 1 || !parsedBrand) return null;
+  const brand = candidates[0].brand;
+  if (![brand.name,...brand.aliases].some(name => normaliseSearch(name) === normaliseSearch(parsedBrand))) return null;
+  const products = candidates.filter(item => item.product);
+  return {brand, product: products.length === 1 ? products[0].product : null, ambiguousProducts: products.length > 1};
 }

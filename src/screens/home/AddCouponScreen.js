@@ -7,9 +7,12 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { Field, Button, Choices, useWalletUi } from "../../components/WalletUi";
 import BarcodeRenderer from "../../components/BarcodeRenderer";
+import BarcodeNumberField from "../../components/BarcodeNumberField";
 import BrandPicker from "../../components/BrandPicker";
-import { displayCouponTitle } from "../../utils/couponTitle";
+import WalletIcon from "../../components/WalletIcon";
+import { catalogueTitle, displayCouponTitle, isAutomaticCatalogueTitle } from "../../utils/couponTitle";
 import { prepareCatalogueForm } from "../../utils/catalogueForm";
+import { catalogueSuggestions, matchOcrCatalogue, selectionMetadata } from "../../utils/brandCatalogue";
 import { rememberBrand } from "../../services/brandPreferences";
 import { addCoupon, getCoupon, updateCoupon } from "../../services/firestoreService";
 import { auth } from "../../services/firebase";
@@ -17,7 +20,7 @@ import { getWalletScope, assertWalletScope } from "../../services/walletSession"
 import { readLocal, writeLocal } from "../../services/localRecovery";
 import { retainImage, imageDataUri, uploadOriginal } from "../../services/imageService";
 import { recogniseImage } from "../../services/ocrService";
-import { parseVoucherText } from "../../utils/voucherParser";
+import { parseVoucherText, extractVoucherFaceValue } from "../../utils/voucherParser";
 import { toDate, toDay, daysRemaining } from "../../utils/dateUtils";
 import { BARCODE_TYPES, PROVIDERS, normaliseCoupon } from "../../utils/couponModel";
 import { validateCouponDraft } from "../../utils/couponDraft";
@@ -40,6 +43,7 @@ export default function AddCouponScreen({ navigation, route }) {
   const [step, setStep] = useState(id ? 2 : 1);
   const [stepError, setStepError] = useState("");
   const [typeOpen, setTypeOpen] = useState(false);
+  const [barcodeGrouping, setBarcodeGrouping] = useState(true);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false);
@@ -53,8 +57,8 @@ export default function AddCouponScreen({ navigation, route }) {
   const [saveError, setSaveError] = useState("");
   const [preview, setPreview] = useState(null);
   const [camera, setCamera] = useState(false);
-  const [smart, setSmart] = useState(false);
-  const [text, setText] = useState("");
+  const [importNotice, setImportNotice] = useState("");
+  const [originalOpen, setOriginalOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const saving = useRef(false);
   const imagePending = useRef(false);
@@ -64,7 +68,7 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     saved.current = false;
-    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setExtrasOpen(false);
+    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setBarcodeGrouping(true); setExtrasOpen(false); setImportNotice(""); setOriginalOpen(false);
     (async () => {
       const record = id ? await getCoupon(id) : null;
       const cached = validateCouponDraft(await readLocal(uid, section, null, scope));
@@ -85,6 +89,7 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     if (!form.image) { setPreview(null); return; }
+    setPreview(null);
     imageDataUri(form.image).then((uri) => { if (active) setPreview(uri); }).catch(() => { if (active) setPreview(null); });
     return () => { active = false; };
   }, [form.image]);
@@ -97,13 +102,13 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     if (!BackHandler?.addEventListener) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (camera || smart) return false;
+      if (camera || originalOpen) return false;
       if (busy || processing || saving.current || imagePending.current) return true;
       if (step > 1) { back(); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [step, busy, processing, camera, smart]);
+  }, [step, busy, processing, camera, originalOpen]);
   const next = () => {
     if (!ready || busy || processing) return;
     setStepError(""); setSaveError("");
@@ -113,20 +118,44 @@ export default function AddCouponScreen({ navigation, route }) {
       if (!value.expiryDay) throw new Error("만료일을 입력해 주세요 (YYYY-MM-DD).");
       if (value.kind === "voucher") barcodeSvg(value.barcodeNumber, value.barcodeType);
       setStep(3);
-      if (form.conditions || form.sourceUrl || form.image) setExtrasOpen(true);
+      if (form.conditions || form.sourceUrl) setExtrasOpen(true);
     } catch (e) { setStepError(e.message); }
   };
   const change = (field, value) => { setDirty(true); setForm((current) => ({ ...current, [field]: value })); };
   const changeFields = (fields) => { setDirty(true); setForm((current) => ({ ...current, ...fields })); };
-  const applyText = () => {
-    const parsed = parseVoucherText(text);
-    const fields = {};
-    if (parsed.brand && !form.catalogue) fields.brand = parsed.brand;
-    fields.catalogueSuggestionText = text;
-    if (parsed.barcodeNumber) { fields.barcodeNumber = parsed.barcodeNumber; fields.barcodeType = "code128"; }
-    if (parsed.expiryDate) fields.expiryDay = toDay(parsed.expiryDate);
-    changeFields(fields); setSmart(false); setStep(2); setStepError("");
-    if (!parsed.brand && !parsed.barcodeNumber && !parsed.expiryDate) Alert.alert("분석 결과", "자동으로 추출하지 못했습니다. 원본을 확인해 직접 입력해 주세요.");
+  // Fill editable fields directly. A new import must not silently overwrite
+  // values typed or scanned on an earlier visit to this step.
+  const applyRecognisedText = (input) => {
+    const raw = typeof input === "string" ? input : "";
+    const parsed = parseVoucherText(raw);
+    const fields = { catalogueSuggestionText: raw };
+    if (parsed.brand && !form.catalogue && !form.brand) {
+      const match = !form.catalogueManual && matchOcrCatalogue(raw, parsed.brand);
+      if (match) {
+        // Brand-only recognition does not guess the benefit type, amount or
+        // variant. A recognised product is an editable selection, not a sale.
+        const faceValue = !match.product && !match.ambiguousProducts ? extractVoucherFaceValue(raw) : null;
+        const metadata = selectionMetadata(match.brand, match.product, null, match.product ? "product" : faceValue !== null ? "monetary" : null);
+        if (faceValue !== null) metadata.money = { currency: "KRW", faceValue, balanceMode: "manual" };
+        fields.catalogue = metadata;
+        fields.brand = catalogueTitle(metadata);
+        fields.catalogueSuggestionText = match.ambiguousProducts ? raw : "";
+      } else if (new Set(catalogueSuggestions(raw, Infinity).map(({brand}) => brand.id)).size <= 1) {
+        fields.brand = parsed.brand;
+      }
+    }
+    if (form.kind === "voucher" && parsed.barcodeNumber && !form.barcodeNumber) {
+      fields.barcodeNumber = parsed.barcodeNumber; fields.barcodeType = "code128";
+    }
+    if (parsed.expiryDate && !form.expiryDay) fields.expiryDay = toDay(parsed.expiryDate);
+    const filled = Object.keys(fields).some((key) => key !== "catalogueSuggestionText");
+    const hasExisting = !!(form.brand || form.barcodeNumber || form.expiryDay);
+    const notice = filled
+      ? "읽어 온 정보를 확인하고 빈 항목을 채워 주세요."
+      : hasExisting ? "기존 입력값을 유지했어요. 필요한 항목을 수정해 주세요."
+      : "자동으로 읽지 못했어요. 빈 항목을 직접 입력해 주세요.";
+    changeFields(fields); setStep(2); setStepError(""); setError("");
+    setImportNotice("사진에서 불러오기\n" + notice);
   };
   const openScanner = async () => {
     if (Platform.OS === "web") return Alert.alert("안내", "웹에서는 바코드를 직접 입력하거나 원본 이미지를 보관해 주세요.");
@@ -137,7 +166,7 @@ export default function AddCouponScreen({ navigation, route }) {
     if (scanned.current) return;
     scanned.current = true; setCamera(false);
     if (!BARCODE_TYPES.includes(type)) return Alert.alert("바코드 종류", "지원하지 않는 종류입니다. 원본을 보관해 주세요.");
-    changeFields({ barcodeNumber: String(data), barcodeType: type }); setStep(2); setStepError("");
+    changeFields({ barcodeNumber: String(data), barcodeType: type }); setStep(2); setStepError(""); setImportNotice("바코드 스캔\n나머지 정보를 입력하고 번호를 확인해 주세요.");
   };
   const pickImage = async (analyse = true) => {
     if (imagePending.current) return;
@@ -151,8 +180,15 @@ export default function AddCouponScreen({ navigation, route }) {
       const image = await retainImage(asset);
       change("image", image);
       if (!analyse) return;
-      try { setText(await recogniseImage(asset.uri)); setSmart(true); }
-      catch (e) { setError(e.message); }
+      let recognised;
+      try { recognised = await recogniseImage(asset.uri); }
+      catch {
+        assertWalletScope(scope);
+        setImportNotice("사진에서 불러오기\n사진은 보관했어요. 정보를 직접 입력해 주세요.");
+        setStep(2); setStepError(""); return;
+      }
+      assertWalletScope(scope);
+      applyRecognisedText(recognised);
     } catch (e) { setError(e.message); }
     finally { imagePending.current = false; setProcessing(false); }
   };
@@ -219,36 +255,47 @@ export default function AddCouponScreen({ navigation, route }) {
         }} />
       </View>}
       {step === 1 && <>
-        <Text style={journey.label}>쿠폰 종류</Text>
-        <View style={journey.choiceStack}>
-          {[
-            ["voucher", "바코드 및 QR 쿠폰"],
-            ["external", "앱 전용 혜택"],
-          ].map(([key, title]) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected:form.kind===key}} disabled={locked} onPress={() => change("kind", key)} style={[journey.option, form.kind === key && journey.optionSelected]}>
-            <View style={journey.optionContent}><Text style={journey.optionTitle}>{title}</Text></View>
-            <View style={[journey.radio, form.kind === key && journey.radioSelected]}>{form.kind === key && <View style={journey.radioDot} />}</View>
-          </TouchableOpacity>)}
+        <View style={journey.kindGroup}>
+          <Text accessibilityRole="header" style={journey.sectionLabel}>쿠폰 종류</Text>
+          <View style={journey.choiceStack}>
+            {[
+              ["voucher", "바코드/QR 쿠폰"],
+              ["external", "앱 전용 혜택"],
+            ].map(([key, title]) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected:form.kind===key}} disabled={locked} onPress={() => change("kind", key)} style={[journey.option, form.kind === key && journey.optionSelected]}>
+              <Text style={[journey.kindTitle, form.kind === key && journey.kindTitleSelected]}>{title}</Text>
+            </TouchableOpacity>)}
+          </View>
+          {form.kind === "external" && <Text style={ui.note}>바코드 없이 해당 앱에서 사용하는 혜택</Text>}
         </View>
-        <Text style={journey.label}>추가 방법</Text>
-        <View style={journey.methodList}>
-          {[
-            [processing ? "사진 읽는 중…" : "사진에서 읽기", pickImage],
-            ...(form.kind === "voucher" ? [["바코드 스캔", openScanner]] : []),
-            ["문자 붙여넣기", () => setSmart(true)],
-          ].map(([title,onPress]) => <TouchableOpacity key={title} accessibilityRole="button" disabled={locked} style={journey.method} onPress={onPress}>
-            <View style={journey.optionContent}><Text style={journey.optionTitle}>{title}</Text></View>
-            <Text style={journey.chevron}>›</Text>
-          </TouchableOpacity>)}
+        <View style={journey.methodGroup}>
+          <Text accessibilityRole="header" style={journey.sectionLabel}>추가 방법</Text>
+          <View style={journey.methodList}>
+            {[
+              ["photo", processing ? "사진 읽는 중…" : "사진에서 읽기", pickImage],
+              ...(form.kind === "voucher" ? [["scan", "바코드 스캔", openScanner]] : []),
+              ["edit", "직접 입력", next],
+            ].map(([icon,title,onPress], index) => <TouchableOpacity key={icon} accessibilityRole="button" accessibilityState={{disabled:locked}} disabled={locked} style={[journey.methodChoice, index > 0 && journey.methodDivider, locked && {opacity:0.5}]} onPress={onPress}>
+              <WalletIcon name={icon} color={quiet.muted} size={23}/>
+              <Text style={journey.methodTitle}>{title}</Text>
+              <WalletIcon name="chevron" color={quiet.muted} size={16}/>
+            </TouchableOpacity>)}
+          </View>
         </View>
       </>}
       {step === 2 && <>
-        <Field label={form.kind === "external" ? "혜택 이름" : "쿠폰 이름"} value={form.brand} placeholder="예: 스타벅스 아메리카노" onChangeText={(v) => change("brand", v)} maxLength={200} editable={ready && !busy} />
+        {!!importNotice && <View style={journey.importNotice} accessibilityLiveRegion="polite">
+          <View style={journey.importCopy}><Text style={journey.importTitle}>{importNotice.split("\n")[0]}</Text>
+            <Text style={ui.note}>{importNotice.split("\n")[1]}</Text></View>
+          {!!preview && <TouchableOpacity accessibilityRole="button" onPress={() => setOriginalOpen(true)} style={journey.textAction}><Text style={journey.actionText}>원본 보기</Text></TouchableOpacity>}
+        </View>}
+        {!importNotice && !!preview && <TouchableOpacity accessibilityRole="button" onPress={() => setOriginalOpen(true)} style={journey.textAction}><Text style={journey.actionText}>원본 보기</Text></TouchableOpacity>}
         <BrandPicker form={form} onChange={changeFields} uid={uid} disabled={locked} compact />
+        {!form.catalogue && <Field label={form.kind === "external" ? "혜택 이름" : "상품명"} value={form.brand} placeholder={form.kind === "external" ? "혜택 이름 입력" : "상품명 입력"} onChangeText={(v) => change("brand", v)} maxLength={200} editable={!locked} />}
         {form.kind === "voucher" ? <>
-          <Field label={form.barcodeType === "qr" ? "QR 내용" : "바코드 번호"} labelAccessory={<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:typeOpen}} style={journey.textAction} onPress={() => setTypeOpen(!typeOpen)}><Text style={journey.actionText}>{form.barcodeType.toUpperCase()} {typeOpen ? "▴" : "▾"}</Text></TouchableOpacity>} value={form.barcodeNumber} placeholder="쿠폰에 적힌 번호" onChangeText={(v) => change("barcodeNumber", v)}
-            autoCapitalize="none" autoCorrect={false} maxLength={4096} multiline={form.barcodeType === "qr"} editable={ready && !busy} />
+          <BarcodeNumberField type={form.barcodeType} value={form.barcodeNumber} grouping={barcodeGrouping} onToggleGrouping={setBarcodeGrouping}
+            labelAccessory={<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:typeOpen}} style={journey.textAction} onPress={() => setTypeOpen(!typeOpen)}><Text style={journey.actionText}>{form.barcodeType.toUpperCase()} {typeOpen ? "▴" : "▾"}</Text></TouchableOpacity>}
+            onChange={(v) => change("barcodeNumber", v)} disabled={locked} />
           {typeOpen && <Choices options={BARCODE_TYPES.map((t) => [t, t.toUpperCase()])} value={form.barcodeType} onChange={(v) => {change("barcodeType", v);setTypeOpen(false);}} disabled={locked} />}
-          <Text style={ui.note}>공백과 하이픈도 그대로 입력해 주세요.</Text>
         </> : <>
           <Text style={journey.label}>사용할 앱</Text>
           <Choices options={Object.entries(PROVIDERS).map(([key,p]) => [key,p.label])} value={form.provider} onChange={(provider) => changeFields({provider,sourceUrl:PROVIDERS[provider].url})} disabled={locked}/>
@@ -256,13 +303,13 @@ export default function AddCouponScreen({ navigation, route }) {
         </>}
         <Field label="만료일" value={form.expiryDay} onChangeText={(v) => change("expiryDay", v)} placeholder="YYYY-MM-DD" maxLength={10} editable={ready && !busy} />
         {(remaining !== null || !!form.expiryDay) && <Text style={remaining === null || remaining < 0 ? ui.error : ui.note}>{remaining === null ? "날짜를 확인해 주세요." : remaining < 0 ? "만료된 쿠폰은 보관용으로 등록할 수 있어요." : remaining === 0 ? "오늘까지" : `${remaining}일 남음`}</Text>}
-        <View style={ui.row}>{[7,30,90,365].map((days) => <Button key={days} label={`${days}일 후`} secondary disabled={locked} onPress={() => {
+        {(!importNotice || remaining === null) && <View style={ui.row}>{[7,30,90,365].map((days) => <Button key={days} label={`${days}일 후`} secondary disabled={locked} onPress={() => {
           const d = new Date(); d.setDate(d.getDate() + days); change("expiryDay", toDay(d));
-        }} />)}</View>
+        }} />)}</View>}
       </>}
       {step === 3 && <>
         <View style={journey.review}>
-          <Text style={journey.reviewTitle}>{displayCouponTitle(form)}</Text>
+          <Text style={journey.reviewTitle}>{displayCouponTitle(form) || catalogueTitle(form.catalogue)}</Text>
           <View style={journey.reviewRow}><Text style={ui.note}>만료일</Text><Text style={journey.label}>{form.expiryDay}</Text></View>
           {form.kind === "voucher" ? <>
             <BarcodeRenderer value={form.barcodeNumber} type={form.barcodeType} height={82} />
@@ -274,6 +321,11 @@ export default function AddCouponScreen({ navigation, route }) {
           <Text style={journey.chevron}>{extrasOpen ? "⌄" : "›"}</Text>
         </TouchableOpacity>
         {extrasOpen && <>
+          {!!form.catalogue && <Field label="쿠폰 이름 (선택)" value={form.brand}
+            placeholder={catalogueTitle(form.catalogue)} onChangeText={(v) => change("brand", v)}
+            onBlur={() => { if (!form.brand.trim()) change("brand", catalogueTitle(form.catalogue)); }}
+            labelAccessory={!isAutomaticCatalogueTitle(form.brand, form.catalogue) && <TouchableOpacity accessibilityRole="button" disabled={locked} style={journey.textAction} onPress={() => change("brand", catalogueTitle(form.catalogue))}><Text style={journey.actionText}>자동 이름 사용</Text></TouchableOpacity>}
+            maxLength={200} editable={!locked} />}
           <Field label="메모 및 사용 방법" value={form.conditions} onChangeText={(v) => change("conditions", v)} multiline maxLength={5000} editable={ready && !busy} />
           <Field label="공식 안내 링크" value={form.sourceUrl} onChangeText={(v) => change("sourceUrl", v)} autoCapitalize="none" autoCorrect={false} editable={ready && !busy} />
           {preview && <View style={journey.notice}><Image source={{uri:preview}} resizeMode="contain" style={{height:180,width:"100%"}}/>
@@ -283,28 +335,26 @@ export default function AddCouponScreen({ navigation, route }) {
         </>}
       </>}
     </ScrollView>
-    <View style={journey.footer}>
+    {step > 1 && <View style={journey.footer}>
       {!!stepError && <Text accessibilityRole="alert" style={ui.error}>{stepError}</Text>}
       {!!saveError && <Text accessibilityRole="alert" style={ui.error}>{saveError}</Text>}
       <View style={journey.footerRow}>
         {step > 1 && <TouchableOpacity accessibilityRole="button" disabled={busy || processing} style={journey.previous} onPress={back}><Text style={journey.actionText}>이전</Text></TouchableOpacity>}
-        <View style={{flex:1}}><Button label={step === 3 ? (busy ? "저장 중…" : id ? "변경 저장" : "쿠폰 등록") : step === 1 ? "직접 입력" : "다음"} disabled={locked} onPress={step === 3 ? save : next}/></View>
+        <View style={{flex:1}}><Button label={step === 3 ? (busy ? "저장 중…" : id ? "변경 저장" : "쿠폰 등록") : "다음"} disabled={locked} onPress={step === 3 ? save : next}/></View>
       </View>
-    </View>
+    </View>}
     <Modal visible={camera} onRequestClose={() => setCamera(false)}>
       <View style={{ flex: 1, backgroundColor: "black" }}>
         {camera && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }} onBarcodeScanned={scan} />}
         <View style={{ padding: 40 }}><Button label="스캔 닫기" onPress={() => setCamera(false)} /></View>
       </View>
     </Modal>
-    <Modal visible={smart} transparent animationType="fade" onRequestClose={() => setSmart(false)}>
-      <View style={{ flex: 1, backgroundColor: "#0008", justifyContent: "center", padding: 20 }}>
-        <View style={ui.card}><Text style={ui.heading}>읽어 온 내용 확인</Text>
-          <Text style={ui.note}>바코드와 만료일은 원본과 비교해 주세요.</Text>
-          <Field label="쿠폰 내용" value={text} onChangeText={setText} multiline />
-          <Button label="입력란에 채우기" onPress={applyText} /><Button label="닫기" secondary onPress={() => setSmart(false)} />
-        </View>
-      </View>
+    <Modal visible={originalOpen} onRequestClose={() => setOriginalOpen(false)} animationType="slide">
+      <SafeAreaView style={journey.page}>
+        <View style={journey.originalHeader}><Text style={journey.headerTitle}>쿠폰 원본</Text>
+          <TouchableOpacity accessibilityRole="button" style={journey.textAction} onPress={() => setOriginalOpen(false)}><Text style={journey.actionText}>닫기</Text></TouchableOpacity></View>
+        {preview && <Image source={{uri:preview}} resizeMode="contain" style={{flex:1,width:"100%"}} />}
+      </SafeAreaView>
     </Modal>
   </SafeAreaView>;
 }
@@ -322,17 +372,26 @@ const makeStyles = (quiet) => StyleSheet.create({
   content:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:20,paddingTop:20,paddingBottom:24,gap:16},
   title:{fontSize:30,fontWeight:"700",color:quiet.ink,marginBottom:4},
   label:{fontSize:16,fontWeight:"600",color:quiet.ink},
-  choiceStack:{gap:8},
-  option:{minHeight:56,flexDirection:"row",alignItems:"center",gap:12,padding:14,borderWidth:1,borderColor:quiet.border,borderRadius:12},
-  optionSelected:{borderColor:quiet.primary,backgroundColor:quiet.subtle},
+  kindGroup:{gap:10},
+  sectionLabel:{fontSize:19,fontWeight:"700",color:quiet.ink},
+  choiceStack:{flexDirection:"row",gap:4,padding:4,backgroundColor:"#F1F3F5",borderRadius:12},
+  option:{flex:1,minWidth:0,minHeight:48,alignItems:"center",justifyContent:"center",paddingHorizontal:6,paddingVertical:8,borderRadius:9,borderWidth:1,borderColor:"transparent"},
+  optionSelected:{backgroundColor:quiet.surface,borderColor:"#DCDDE0"},
+  kindTitle:{fontSize:14,fontWeight:"500",color:quiet.muted,textAlign:"center"},
+  kindTitleSelected:{color:quiet.ink,fontWeight:"700"},
+  methodGroup:{gap:10,marginTop:12},
+  methodList:{borderTopWidth:1,borderBottomWidth:1,borderColor:"#E1E3E6"},
+  methodChoice:{flexDirection:"row",alignItems:"center",gap:14,minHeight:60,paddingHorizontal:4,paddingVertical:12},
+  methodDivider:{borderTopWidth:1,borderTopColor:"#E1E3E6"},
+  methodTitle:{fontSize:16,fontWeight:"400",color:quiet.ink,flex:1},
   optionContent:{flex:1,minWidth:0,gap:3},
   optionTitle:{fontSize:16,fontWeight:"600",color:quiet.ink},
-  radio:{width:22,height:22,borderRadius:11,borderWidth:1.5,borderColor:quiet.muted,alignItems:"center",justifyContent:"center"},
-  radioSelected:{borderColor:quiet.primary},
-  radioDot:{width:12,height:12,borderRadius:6,backgroundColor:quiet.primary},
-  methodList:{borderTopWidth:1,borderTopColor:quiet.border},
   method:{flexDirection:"row",gap:10,alignItems:"center",paddingVertical:10,minHeight:52,borderBottomWidth:1,borderBottomColor:quiet.border},
   chevron:{fontSize:25,color:quiet.muted,lineHeight:28},
+  importNotice:{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:10,paddingBottom:12,borderBottomWidth:1,borderBottomColor:"#E1E3E6"},
+  importCopy:{flex:1,minWidth:160,gap:4},
+  importTitle:{fontSize:15,fontWeight:"700",color:quiet.ink},
+  originalHeader:{flexDirection:"row",alignItems:"center",paddingHorizontal:20,paddingVertical:10,gap:12},
   fieldHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
   textAction:{minHeight:44,alignSelf:"flex-start",justifyContent:"center"},
   actionText:{fontSize:15,fontWeight:"600",color:quiet.primary},

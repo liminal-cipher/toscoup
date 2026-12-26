@@ -20,7 +20,8 @@ function replaceSelection(form, metadata) {
       } : {}) };
   }
   const catalogue = normaliseCatalogueMetadata(metadata);
-  return { ...form, catalogue, brand: catalogueTitle(catalogue), catalogueMoneyInput: null };
+  const customTitle = !!form.catalogue && !!form.brand && !isAutomaticCatalogueTitle(form.brand, form.catalogue);
+  return { ...form, catalogue, brand: customTitle ? form.brand : catalogueTitle(catalogue), catalogueMoneyInput: null };
 }
 export function chooseCatalogue(form, brandId, productId = null, variantId = null, benefitType = null) {
   const brand = findBrand(brandId);

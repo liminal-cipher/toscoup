@@ -56,6 +56,20 @@ const KNOWN_BRANDS = [
   "롯데시네마",
   "요기요",
   "배달의민족",
+  "배민",
+  "다이소",
+  "블루보틀",
+  "아티제",
+  "더벤티",
+  "우지커피",
+  "하삼동커피",
+  "커피빈",
+  "매머드커피",
+  "매머드 익스프레스",
+  "매머드익스프레스",
+  "쉐이크쉑",
+  "이마트 에브리데이",
+  "이마트에브리데이",
   "쿠팡이츠",
   "문화상품권",
   "해피머니",
@@ -192,7 +206,7 @@ function extractBrand(text) {
   if (labeledMatch) {
     const rawBrand = labeledMatch[1].trim();
     // Match against known brands
-    for (const known of KNOWN_BRANDS) {
+    for (const known of [...KNOWN_BRANDS].sort((a,b) => b.length - a.length)) {
       if (rawBrand.toLowerCase().includes(known.toLowerCase())) {
         return known;
       }
@@ -203,7 +217,7 @@ function extractBrand(text) {
   }
 
   // 2. Scan text for known brand dictionary
-  for (const known of KNOWN_BRANDS) {
+  for (const known of [...KNOWN_BRANDS].sort((a,b) => b.length - a.length)) {
     const regex = new RegExp(`(^|[^가-힣a-zA-Z0-9])${known}([^가-힣a-zA-Z0-9]|$)`, "i");
     if (regex.test(text) || text.includes(known)) {
       return known;
@@ -220,6 +234,25 @@ function extractBrand(text) {
   }
 
   return null;
+}
+
+// Only explicit face values; purchase prices, reference prices and discount
+// amounts are not coupon balances. Conflicting printed values require review.
+function extractVoucherFaceValue(text) {
+  if (typeof text !== "string") return null;
+  const amounts = [];
+  const value = "(\\d{1,3}(?:,\\d{3})+|\\d{1,12})";
+  for (const line of text.split(/\r?\n/)) {
+    if (/할인|구매\s*가격|결제\s*금액|판매\s*가격|정가|잔액|남은\s*금액/.test(line)) continue;
+    for (const pattern of [
+      new RegExp("(?:권면\\s*금액|쿠폰\\s*금액|상품권\\s*금액|금액권\\s*금액)[ \t:：]*" + value + "\\s*원(?:\\s*권)?(?:\\s|$)", "g"),
+      new RegExp("(?<![\\d,])" + value + "\\s*원\\s*(?:금액권|상품권|권)(?![가-힣])", "g"),
+    ]) {
+      for (const match of line.matchAll(pattern)) amounts.push(Number(match[1].replace(/,/g, "")));
+    }
+  }
+  const unique = [...new Set(amounts)];
+  return unique.length === 1 && Number.isSafeInteger(unique[0]) && unique[0] > 0 ? unique[0] : null;
 }
 
 /**
@@ -246,4 +279,5 @@ module.exports = {
   extractBarcodeNumber,
   extractBrand,
   parseVoucherText,
+  extractVoucherFaceValue,
 };

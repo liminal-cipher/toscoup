@@ -15,3 +15,12 @@ test("old generated monetary names continue updating, user names are preserved",
  expect(changeMoneyInput(old,"faceValue","20000").brand).toBe("이마트 20,000원 금액권");
  expect(changeMoneyInput({...old,brand:"이마트 · 선물"},"faceValue","20000").brand).toBe("이마트 · 선물");
 });
+
+test("custom titles are retained when changing catalogue selections or benefit types",()=>{
+ const { chooseBenefit } = require("../src/utils/catalogueForm");
+ const selected=chooseCatalogue({brand:""},"paul-bassett","lungo");
+ const custom={...selected,brand:"친구 선물"};
+ expect(chooseCatalogue(custom,"daiso").brand).toBe("친구 선물");
+ expect(chooseBenefit(custom,"monetary").brand).toBe("친구 선물");
+ expect(chooseCatalogue(selected,"daiso").brand).toBe("다이소 금액권");
+});
