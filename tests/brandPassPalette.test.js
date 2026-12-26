@@ -2,7 +2,7 @@ const {brandPassPalette} = require("../src/components/brandPassPalette");
 const {contrastRatio, paletteFor} = require("../src/components/walletPalette");
 const {brands} = require("../src/data/brandCatalogue");
 test("every catalogue brand has a pale pass and readable ink, labels and urgency",()=>{
-  expect(brands).toHaveLength(39);
+  expect(brands).toHaveLength(40);
   for(const b of brands){
     const p=brandPassPalette({catalogue:{brandId:b.id}});
     expect(p.background).not.toBe("#FFFFFF");

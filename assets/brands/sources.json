@@ -419,5 +419,16 @@
     "originalSha256": "39807d076c6b11a0a4f9e1c7c97ad9e1462b88084491d16e2b830dcb0efcba9e",
     "transform": "Isolated upper stacked brand wordmark from developer-published 512px app icon (Google Play com.emarteveryday); removed exact grey matte and recovered alpha; converted white lettering to the official dark-on-light colour sampled from the official website stacked logo /assets/images/icons/icon-app-bar-logo.png. No redrawing or scaling.",
     "colourReference": "https://emile.emarteveryday.co.kr/assets/images/icons/icon-app-bar-logo.png"
+  },
+  {
+    "id": "baemin",
+    "file": "assets/brands/baemin.png",
+    "sourcePage": "https://play.google.com/store/apps/details?hl=ko&id=com.sampleapp",
+    "assetUrl": "https://play-lh.googleusercontent.com/HEBJci4dRRkkqx3edgDe5bWKpErSnL2jU_WgzsvgNxqheR6Rw9yN01iAoqubwMbg-xOyGbMlkjBU5rAoS8QBPQ=w240-h480",
+    "checkedOn": "2026-12-26",
+    "sha256": "9a0dc095d7a7c37795707860ef21d31e02846d7ac6f9df92931004232a9186a9",
+    "originalSha256": "9a0dc095d7a7c37795707860ef21d31e02846d7ac6f9df92931004232a9186a9",
+    "transform": "Developer-published Google Play icon, retrieved at native served 240 × 240 pixels; no resizing or cropping. Full-size original was unavailable; the official mint backing is retained.",
+    "usage": "Brand identification; retain original form and proportions. Not covered by the project licence."
   }
 ]

@@ -13,8 +13,8 @@ Source pages are provenance, not blanket redistribution licences. Preserve the
 original form and proportions; Mega's published BI guidance expressly requests
 this. Recheck the applicable brand guidance before a new distribution or use.
 
-All thirty-seven local assets are transparent PNGs, covering all thirty-seven current
-brand entries. Each Mammoth segment uses its own official symbol. The picker uses
+All forty local assets are PNGs, covering forty current brand entries; official
+coloured icon backgrounds are retained where appropriate. Each Mammoth segment uses its own official symbol. The picker uses
 `contain` sizing and falls back to text if an image is unavailable. The white
 Tous les Jours wordmark retains its official dark green display backing. The
 Mega emblem uses view scaling to accommodate transparent source margins.
@@ -25,7 +25,7 @@ retain brand marks and remove only the surrounding background. Website icons
 are recorded as identity assets, not as newly created or independently
 certified brand artwork.
 
-The additional twenty brands are brand-only records: no prices, menu items,
+The additional brands are brand-only records: no prices, menu items,
 validity terms or voucher availability are inferred. App-store icons identify
 the developer-published brand; transparent surrounding mattes are documented.
 The CU and 7-Eleven vectors are documented mirrors of official source artwork.

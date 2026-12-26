@@ -32,6 +32,7 @@ const icons = {
   "shakeshack": require("../../assets/brands/shakeshack.png"),
   "pizza-hut": require("../../assets/brands/pizza-hut.png"),
   "dominos": require("../../assets/brands/dominos.png"),
+  baemin: require("../../assets/brands/baemin.png"),
 };
 // Official assets that are white on transparency keep their original file and
 // use the background their source page places behind them.

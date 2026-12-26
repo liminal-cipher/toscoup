@@ -14,7 +14,7 @@ const hues = Object.freeze({
   mcdonalds:"#E2B014", "burger-king":"#C25726", kfc:"#C72139",
   momstouch:"#E09E31", bhc:"#D5A216", bbq:"#C52D37", kyochon:"#B88728",
   shakeshack:"#69A23D", "pizza-hut":"#BE273B", dominos:"#216B9E",
-  emart:"#E0A928", "emart-everyday":"#DBA525",
+  emart:"#E0A928", "emart-everyday":"#DBA525", baemin:"#0BEFD3",
 });
 const preferred = Object.freeze({
   starbucks:{background:"#E9F3ED",ink:"#173F32",muted:"#49675B",border:"#D1E6D9"},

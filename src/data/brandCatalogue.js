@@ -91,5 +91,6 @@ const brands = [
   brand("dominos", "도미노피자", ["도미노", "도미노 피자", "Domino's", "Dominos Pizza"], "dining", "https://web.dominos.co.kr/main", [], { sourceStatus: "brand-only", source: { url: "https://web.dominos.co.kr/main", checkedOn: "2026-12-26" } }),
   brand("emart", "이마트", ["E마트", "E-mart", "Emart", "이 마트"], "retail", "https://company.emart.com/ko/company/ci.do", [], { sourceStatus: "brand-only", source: { url: "https://company.emart.com/ko/company/ci.do", checkedOn: "2026-12-26" } }),
   brand("emart-everyday", "이마트 에브리데이", ["이마트에브리데이", "에브리데이", "Emart Everyday", "E-mart Everyday"], "retail", "https://emile.emarteveryday.co.kr/", [], { sourceStatus: "brand-only", source: { url: "https://emile.emarteveryday.co.kr/", checkedOn: "2026-12-26" } }),
+  brand("baemin", "배달의민족", ["배민", "배달의 민족", "Baemin"], "dining", "https://store.baemin.com/", [], { defaultBenefitType: "monetary", sourceStatus: "brand-only", source: { url: "https://store.baemin.com/", checkedOn: "2026-12-26" } }),
 ];
-module.exports = { schemaVersion: 1, version: "2026-12-26.4", brands };
+module.exports = { schemaVersion: 1, version: "2026-12-26.5", brands };
