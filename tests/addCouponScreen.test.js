@@ -1,7 +1,7 @@
 global.IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock("react-native", () => {
   const React = require("react");
-  return { View: "View", Text: "Text", TextInput: "TextInput", TouchableOpacity: "TouchableOpacity", ScrollView: "ScrollView", Image: "Image", ActivityIndicator: "ActivityIndicator",
+  return { View: "View", Text: "Text", TextInput: "TextInput", TouchableOpacity: "TouchableOpacity", ScrollView: "ScrollView", Image: "Image", ActivityIndicator: "ActivityIndicator", StatusBar: "StatusBar", useWindowDimensions: () => ({width:390,height:844}),
     Modal: ({ visible, children }) => visible ? React.createElement("Modal", null, children) : null,
     StyleSheet: { create: (value) => value, absoluteFill: {} }, Platform: { OS: "web" } };
 });
@@ -432,7 +432,7 @@ test("OCR failure keeps the original and goes to manual fields instead of trappi
   await act(async () => { await button("사진에서 읽기").props.onPress(); await flush(); });
   expect(field("상품명").props.value).toBe("");
   expect(localValues.get("draft:new").form.image).toEqual(image);
-  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("").includes("사진은 보관했어요"))).toBe(true);
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("").includes("인식 실패: 직접 입력"))).toBe(true);
   expect(firestore.addCoupon).not.toHaveBeenCalled();
 });
 
@@ -555,7 +555,13 @@ test("a generated title is visible at review and a custom title can be reset", a
   expect(localValues.get("draft:new").form.brand).toBe("폴 바셋 특별 커피");
   expect(field("쿠폰 이름 (선택)")).toBeUndefined();
   await reviewStep();
-  expect(renderer.root.findAllByType("Text").some(n=>n.children.join("")==="폴 바셋 특별 커피")).toBe(true);
+  expect(renderer.root.findAllByType("Text").some(n=>n.props.accessibilityLabel==="폴 바셋 특별 커피")).toBe(true);
+  expect(renderer.root.findByProps({testID:"coupon-pass"})).toBeTruthy();
+  expect(renderer.root.findByProps({testID:"coupon-pass-barcode"})).toBeTruthy();
+  await act(async () => accessibleButton("바코드 전체 화면").props.onPress());
+  expect(renderer.root.findByProps({testID:"barcode-fullscreen"})).toBeTruthy();
+  await act(async () => accessibleButton("전체 화면 닫기").props.onPress());
+  expect(firestore.addCoupon).not.toHaveBeenCalled();
   await act(async () => button("추가 정보 (선택)").props.onPress());
   await act(async () => field("쿠폰 이름 (선택)").props.onChangeText("내 커피"));
   expect(localValues.get("draft:new").form.brand).toBe("내 커피");

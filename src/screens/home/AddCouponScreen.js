@@ -6,8 +6,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { Field, Button, Choices, useWalletUi } from "../../components/WalletUi";
-import BarcodeRenderer from "../../components/BarcodeRenderer";
-import { formatBarcodeDisplay } from "../../utils/barcodeDisplay";
+import CouponPass from "../../components/CouponPass";
+import BarcodeFullscreen from "../../components/BarcodeFullscreen";
 import BarcodeNumberField from "../../components/BarcodeNumberField";
 import BrandPicker from "../../components/BrandPicker";
 import WalletIcon from "../../components/WalletIcon";
@@ -59,6 +59,7 @@ export default function AddCouponScreen({ navigation, route }) {
   const [camera, setCamera] = useState(false);
   const [importNotice, setImportNotice] = useState("");
   const [originalOpen, setOriginalOpen] = useState(false);
+  const [reviewBarcodeOpen, setReviewBarcodeOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const saving = useRef(false);
   const imagePending = useRef(false);
@@ -68,7 +69,7 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     saved.current = false;
-    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setExtrasOpen(false); setImportNotice(""); setOriginalOpen(false);
+    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setExtrasOpen(false); setImportNotice(""); setOriginalOpen(false); setReviewBarcodeOpen(false);
     (async () => {
       const record = id ? await getCoupon(id) : null;
       const cached = validateCouponDraft(await readLocal(uid, section, null, scope));
@@ -102,13 +103,13 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     if (!BackHandler?.addEventListener) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (camera || originalOpen) return false;
+      if (camera || originalOpen || reviewBarcodeOpen) return false;
       if (busy || processing || saving.current || imagePending.current) return true;
       if (step > 1) { back(); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [step, busy, processing, camera, originalOpen]);
+  }, [step, busy, processing, camera, originalOpen, reviewBarcodeOpen]);
   const next = () => {
     if (!ready || busy || processing) return;
     setStepError(""); setSaveError("");
@@ -150,12 +151,10 @@ export default function AddCouponScreen({ navigation, route }) {
     if (parsed.expiryDate && !form.expiryDay) fields.expiryDay = toDay(parsed.expiryDate);
     const filled = Object.keys(fields).some((key) => key !== "catalogueSuggestionText");
     const hasExisting = !!(form.brand || form.barcodeNumber || form.expiryDay);
-    const notice = filled
-      ? "읽어 온 정보를 확인하고 빈 항목을 채워 주세요."
-      : hasExisting ? "기존 입력값을 유지했어요. 필요한 항목을 수정해 주세요."
-      : "자동으로 읽지 못했어요. 빈 항목을 직접 입력해 주세요.";
+    const notice = filled ? "인식 결과"
+      : hasExisting ? "기존 정보 유지" : "인식 실패: 직접 입력";
     changeFields(fields); setStep(2); setStepError(""); setError("");
-    setImportNotice("사진에서 불러오기\n" + notice);
+    setImportNotice(notice);
   };
   const openScanner = async () => {
     if (Platform.OS === "web") return Alert.alert("안내", "웹에서는 바코드를 직접 입력하거나 원본 이미지를 보관해 주세요.");
@@ -166,7 +165,7 @@ export default function AddCouponScreen({ navigation, route }) {
     if (scanned.current) return;
     scanned.current = true; setCamera(false);
     if (!BARCODE_TYPES.includes(type)) return Alert.alert("바코드 종류", "지원하지 않는 종류입니다. 원본을 보관해 주세요.");
-    changeFields({ barcodeNumber: String(data), barcodeType: type }); setStep(2); setStepError(""); setImportNotice("바코드 스캔\n나머지 정보를 입력하고 번호를 확인해 주세요.");
+    changeFields({ barcodeNumber: String(data), barcodeType: type }); setStep(2); setStepError(""); setImportNotice("바코드 인식 결과");
   };
   const pickImage = async (analyse = true) => {
     if (imagePending.current) return;
@@ -184,7 +183,7 @@ export default function AddCouponScreen({ navigation, route }) {
       try { recognised = await recogniseImage(asset.uri); }
       catch {
         assertWalletScope(scope);
-        setImportNotice("사진에서 불러오기\n사진은 보관했어요. 정보를 직접 입력해 주세요.");
+        setImportNotice("인식 실패: 직접 입력");
         setStep(2); setStepError(""); return;
       }
       assertWalletScope(scope);
@@ -284,8 +283,7 @@ export default function AddCouponScreen({ navigation, route }) {
       </>}
       {step === 2 && <>
         {!!importNotice && <View style={journey.importNotice} accessibilityLiveRegion="polite">
-          <View style={journey.importCopy}><Text style={journey.importTitle}>{importNotice.split("\n")[0]}</Text>
-            <Text style={ui.note}>{importNotice.split("\n")[1]}</Text></View>
+          <Text style={[journey.importTitle,importNotice.startsWith("인식 실패") && ui.error]}>{importNotice}</Text>
           {!!preview && <TouchableOpacity accessibilityRole="button" onPress={() => setOriginalOpen(true)} style={journey.textAction}><Text style={journey.actionText}>원본 보기</Text></TouchableOpacity>}
         </View>}
         {!importNotice && !!preview && <TouchableOpacity accessibilityRole="button" onPress={() => setOriginalOpen(true)} style={journey.textAction}><Text style={journey.actionText}>원본 보기</Text></TouchableOpacity>}
@@ -308,14 +306,8 @@ export default function AddCouponScreen({ navigation, route }) {
         }} />)}</View>}
       </>}
       {step === 3 && <>
-        <View style={journey.review}>
-          <Text style={journey.reviewTitle}>{displayCouponTitle(form) || catalogueTitle(form.catalogue)}</Text>
-          <View style={journey.reviewRow}><Text style={ui.note}>만료일</Text><Text style={journey.label}>{form.expiryDay}</Text></View>
-          {form.kind === "voucher" ? <>
-            <BarcodeRenderer value={form.barcodeNumber} type={form.barcodeType} height={82} />
-            <Text selectable style={journey.reviewNumber}>{formatBarcodeDisplay(form.barcodeNumber, form.barcodeType, form.barcodeGrouping)}</Text>
-          </> : <View style={journey.reviewRow}><Text style={ui.note}>사용할 앱</Text><Text style={journey.label}>{PROVIDERS[form.provider]?.label || "기타"}</Text></View>}
-        </View>
+        <CouponPass coupon={{...form,brand:form.brand || catalogueTitle(form.catalogue)}} now={now}
+          onExpand={() => setReviewBarcodeOpen(true)} />
         <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:extrasOpen}} onPress={() => setExtrasOpen(!extrasOpen)} style={journey.method}>
           <View style={journey.optionContent}><Text style={journey.optionTitle}>추가 정보 (선택)</Text></View>
           <Text style={journey.chevron}>{extrasOpen ? "⌄" : "›"}</Text>
@@ -343,6 +335,9 @@ export default function AddCouponScreen({ navigation, route }) {
         <View style={{flex:1}}><Button label={step === 3 ? (busy ? "저장 중…" : id ? "변경 저장" : "쿠폰 등록") : "다음"} disabled={locked} onPress={step === 3 ? save : next}/></View>
       </View>
     </View>}
+    <Modal visible={reviewBarcodeOpen} onRequestClose={() => setReviewBarcodeOpen(false)}>
+      <SafeAreaView style={{flex:1,backgroundColor:"#FFFFFF"}}><BarcodeFullscreen coupon={{...form,brand:form.brand || catalogueTitle(form.catalogue)}} onClose={() => setReviewBarcodeOpen(false)} /></SafeAreaView>
+    </Modal>
     <Modal visible={camera} onRequestClose={() => setCamera(false)}>
       <View style={{ flex: 1, backgroundColor: "black" }}>
         {camera && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }} onBarcodeScanned={scan} />}
@@ -388,17 +383,12 @@ const makeStyles = (quiet) => StyleSheet.create({
   optionTitle:{fontSize:16,fontWeight:"600",color:quiet.ink},
   method:{flexDirection:"row",gap:10,alignItems:"center",paddingVertical:10,minHeight:52,borderBottomWidth:1,borderBottomColor:quiet.border},
   chevron:{fontSize:25,color:quiet.muted,lineHeight:28},
-  importNotice:{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:10,paddingBottom:12,borderBottomWidth:1,borderBottomColor:"#E1E3E6"},
-  importCopy:{flex:1,minWidth:160,gap:4},
-  importTitle:{fontSize:15,fontWeight:"700",color:quiet.ink},
+  importNotice:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,minHeight:44,borderBottomWidth:1,borderBottomColor:"#E1E3E6"},
+  importTitle:{fontSize:14,fontWeight:"500",color:quiet.muted,flex:1},
   originalHeader:{flexDirection:"row",alignItems:"center",paddingHorizontal:20,paddingVertical:10,gap:12},
   fieldHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
   textAction:{minHeight:44,alignSelf:"flex-start",justifyContent:"center"},
   actionText:{fontSize:15,fontWeight:"600",color:quiet.primary},
-  review:{padding:18,borderWidth:1,borderColor:"#DCDDE0",borderRadius:18,gap:14,backgroundColor:quiet.surface},
-  reviewTitle:{fontSize:22,fontWeight:"700",color:quiet.ink},
-  reviewRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8},
-  reviewNumber:{fontSize:16,color:quiet.ink,textAlign:"center",fontWeight:"600"},
   notice:{backgroundColor:quiet.canvas,borderRadius:12,padding:14,gap:8},
   footer:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:20,paddingVertical:12,borderTopWidth:1,borderTopColor:quiet.border,gap:8,backgroundColor:quiet.surface},
   footerRow:{flexDirection:"row",alignItems:"center",gap:12},

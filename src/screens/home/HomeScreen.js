@@ -13,7 +13,6 @@ import {
   RefreshControl,
   Image,
   ScrollView,
-  useWindowDimensions,
 } from "react-native";
 import { logoutUser } from "../../services/authService";
 import {
@@ -24,10 +23,9 @@ import {
 } from "../../services/firestoreService";
 import { auth } from "../../services/firebase";
 import { getWalletScope, assertWalletScope } from "../../services/walletSession";
-import BarcodeRenderer from "../../components/BarcodeRenderer";
+import CouponPass, { couponExpiryStatus } from "../../components/CouponPass";
 import BarcodeFullscreen from "../../components/BarcodeFullscreen";
-import { formatBarcodeDisplay } from "../../utils/barcodeDisplay";
-import { getExpiryInfo, filterCoupons, toDate, daysRemaining } from "../../utils/dateUtils";
+import { filterCoupons, toDate } from "../../utils/dateUtils";
 import useCalendarClock from "../../hooks/useCalendarClock";
 import { readLocal } from "../../services/localRecovery";
 import { imageDataUri } from "../../services/imageService";
@@ -38,7 +36,6 @@ import { WalletText as Text, WalletInput as TextInput } from "../../components/W
 import { passIdentity } from "../../components/quietTheme";
 import { sortWalletCoupons, walletOverview, expirySections } from "../../utils/walletOverview";
 import BrandIcon from "../../components/BrandIcon";
-import { brandPassPalette } from "../../components/brandPassPalette";
 import WalletIcon from "../../components/WalletIcon";
 import CatalogueDetails from "../../components/CatalogueDetails";
 import { findBrand } from "../../utils/brandCatalogue";
@@ -47,8 +44,6 @@ import { displayCouponTitle } from "../../utils/couponTitle";
 export default function HomeScreen() {
   const { ui, quiet } = useWalletUi();
   const styles = useThemedStyles(makeStyles, quiet);
-  const { width } = useWindowDimensions();
-  const barcodeWidth = Math.max(120, Math.min(480, width - 88));
   const scope = useRef(getWalletScope(auth.currentUser?.uid)).current;
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -206,17 +201,6 @@ export default function HomeScreen() {
     );
   };
 
-  const getFormattedDate = (expiryDate) => {
-    if (!expiryDate) return "만료일 없음";
-    const d = toDate(expiryDate);
-    if (!d) return "만료일 없음";
-    return d.toLocaleDateString("ko-KR", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  };
-
   const filteredCoupons = sortWalletCoupons(filterCoupons(coupons, filter, search, now), order);
   const summary = walletOverview(coupons, now);
   const sections = expirySections(filteredCoupons, order, filter, now);
@@ -243,14 +227,8 @@ export default function HomeScreen() {
   ];
   const orders = [["expiry", "만료일순"], ["newest", "최근 등록순"], ["title", "이름순"]];
   const activeLabel = (options, value) => options.find(([key]) => key === value)?.[1];
-  const expiryStatus = (coupon) => {
-    const expiry = coupon.expiryDay || coupon.expiryDate;
-    const info = getExpiryInfo(expiry, coupon.isUsed, now), days = daysRemaining(expiry, now);
-    const urgent = !coupon.isUsed && days !== null && days <= 7;
-    return { text: coupon.isUsed || days === null || days < 0 ? info.text : days === 0 ? "오늘까지" : `${days}일 남음`, urgent };
-  };
   const renderCouponCard = ({ item }) => {
-    const expiryInfo = expiryStatus(item);
+    const expiryInfo = couponExpiryStatus(item,now);
     const { name, title } = passIdentity(item);
     const section = sectionStarts.get(item.id);
     const dateValue = toDate(item.expiryDay || item.expiryDate);
@@ -289,9 +267,6 @@ export default function HomeScreen() {
   };
   const detail = selectedCoupon;
   const pendingDetail = detail && pending.includes(detail.id);
-  const identity = detail && passIdentity(detail);
-  const status = detail && expiryStatus(detail);
-  const pass = brandPassPalette(detail);
 
   return (
     <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
@@ -415,29 +390,8 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </View>
               <ScrollView contentContainerStyle={styles.detailContent}>
-                <View testID="coupon-pass" style={[styles.detailPass,{borderColor:pass.border}]}>
-                  <View testID="coupon-pass-header" style={[styles.detailPassHeader,{backgroundColor:pass.background}]}>
-                  <View style={styles.detailIdentity}>
-                    <BrandIcon size={50} brand={findBrand(detail.catalogue?.brandId) || {name:identity.name}} />
-                    <Text accessibilityRole={identity.title ? undefined : "header"} style={identity.title ? [styles.detailBrand,{color:pass.muted}] : [styles.detailTitle,{flex:1,color:pass.ink}]}>{identity.name}</Text>
-                  </View>
-                  {!!identity.title && <Text accessibilityRole="header" accessibilityLabel={displayCouponTitle(detail)} style={[styles.detailTitle,{color:pass.ink}]}>{identity.title}</Text>}
-                  <View style={styles.detailExpiry}>
-                    <View style={styles.expiryGroup}><Text style={[styles.summaryLabel,{color:pass.muted}]}>만료일</Text><Text style={[styles.infoValue,{color:pass.ink}]}>{getFormattedDate(detail.expiryDay || detail.expiryDate)}</Text></View>
-                    <Text style={[styles.detailStatus,{color:pass.ink},status.urgent && styles.statusUrgent]}>{status.text}</Text>
-                  </View>
-                  </View>
-                  {detail.kind === "external" ? <View style={[styles.externalPanel,{borderColor:pass.border}]}>
-                    <Button label={detail.provider === "kakaoPay" ? "카카오페이 열기" : "공식 안내 열기"} onPress={() => openOriginalProvider(detail).catch((e) => Alert.alert("열기 실패", e.message))} />
-                    <Text style={ui.note}>사용 여부는 자동으로 바뀌지 않아요.</Text>
-                  </View> : <View testID="coupon-pass-barcode" style={[styles.detailBarcode,{borderColor:pass.border}]}>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="바코드 전체 화면" onPress={() => setFullBarcode(true)} style={styles.barcodeExpand}>
-                      <BarcodeRenderer value={detail.barcodeNumber || ""} type={detail.barcodeType || "code128"} height={110} maxContainerWidth={barcodeWidth} containerStyle={styles.barcodeRenderer} />
-                      <View style={styles.expandGlyph}><WalletIcon name="expand" size={20} color={quiet.muted}/></View>
-                    </TouchableOpacity>
-                    <Text selectable style={styles.barcodeNumber}>{formatBarcodeDisplay(detail.barcodeNumber, detail.barcodeType, detail.barcodeGrouping)}</Text>
-                  </View>}
-                </View>
+                <CouponPass coupon={detail} now={now} onExpand={() => setFullBarcode(true)}
+                  onOpenProvider={() => openOriginalProvider(detail).catch((e) => Alert.alert("열기 실패", e.message))} />
                 {detail.catalogue && <CatalogueDetails record={detail} identityVisible />}
                 {!!detail.conditions && <View style={styles.detailInfo}>
                   <Text style={ui.label}>사용 방법 및 메모</Text><Text style={[ui.note,{flexBasis:"100%"}]}>{detail.conditions}</Text>
@@ -476,7 +430,6 @@ const makeStyles = (quiet) => StyleSheet.create({
   balanceLabel:{flex:1,minWidth:108,gap:3},
   balanceValue:{fontSize:19,fontWeight:"700",color:quiet.ink,flexShrink:1,fontVariant:["tabular-nums"]},
   cardStatus:{alignItems:"flex-end",gap:5,maxWidth:"36%",flexShrink:0},
-  detailIdentity:{flexDirection:"row",alignItems:"center",gap:12},
   sectionHeader:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingTop:24,paddingBottom:8},
   sectionTitle:{fontSize:19,fontWeight:"700",color:quiet.ink},
   sectionCount:{fontSize:13,color:quiet.muted},
@@ -531,21 +484,7 @@ const makeStyles = (quiet) => StyleSheet.create({
   detailToolbar:{minHeight:56,width:"100%",maxWidth:560,alignSelf:"center",flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16},
   detailToolbarTitle:{fontWeight:"700",fontSize:17,color:quiet.ink},
   detailContent: {width:"100%",maxWidth:560,alignSelf:"center",padding:18,paddingTop:14,paddingBottom:24,gap:20},
-  detailPass:{borderRadius:20,backgroundColor:quiet.white,borderWidth:1,borderColor:"#DCDDE0",overflow:"hidden"},
-  detailPassHeader:{padding:20,gap:20},
-  detailExpiry:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8,paddingTop:8},
-  expiryGroup:{gap:3,flex:1,minWidth:130},
-  detailStatus:{fontSize:14,fontWeight:"600",color:quiet.muted},
-  externalPanel:{gap:8,padding:20,borderTopWidth:StyleSheet.hairlineWidth||1,backgroundColor:quiet.white},
-  detailBrand: {color:quiet.muted,fontSize:16,fontWeight:"600",flex:1},
-  detailTitle: {color:quiet.ink,fontSize:26,lineHeight:34,fontWeight:"700"},
-  detailBarcode: {backgroundColor:quiet.white,padding:20,gap:10,alignItems:"center",borderTopWidth:StyleSheet.hairlineWidth||1},
-  barcodeRenderer:{alignSelf:"stretch"},
-  barcodeExpand:{width:"100%",alignItems:"center",position:"relative"},
-  expandGlyph:{position:"absolute",right:0,top:0,padding:4},
-  barcodeNumber: { width: "100%", textAlign: "center", color: quiet.ink, fontSize: 17, fontWeight: "600", fontVariant: ["tabular-nums"] },
   detailInfo: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, borderBottomWidth: 1, borderBottomColor: quiet.border, paddingBottom: 14 },
-  infoValue: { color: quiet.ink, fontSize: 15, fontWeight: "600" },
   detailActions:{borderTopWidth:StyleSheet.hairlineWidth||1,borderTopColor:"#E3E5E8"},
   detailAction:{minHeight:54,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,borderBottomWidth:StyleSheet.hairlineWidth||1,borderBottomColor:"#E3E5E8",paddingHorizontal:4},
   detailActionLabel:{fontSize:15,fontWeight:"600",color:quiet.ink},
