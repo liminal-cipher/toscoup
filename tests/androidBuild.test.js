@@ -14,11 +14,30 @@ const values = {
   EXPO_PUBLIC_FIREBASE_APP_ID: "1:123456789:web:abcdef0123456789",
 };
 
+function configuredAndroidDriveApp() {
+  const configured = JSON.parse(JSON.stringify(app));
+  configured.expo.extra.googleDriveAndroidClientId = "123456789-formatfixture.apps.googleusercontent.com";
+  configured.expo.extra.googleDriveAndroidClientPackage = configured.expo.android.package;
+  return configured;
+}
+
 test("the preview is a standalone installable APK", () => {
-  expect(configurationErrors(app, eas)).toEqual([]);
+  expect(configurationErrors(configuredAndroidDriveApp(), eas)).toEqual([]);
   const development = JSON.parse(JSON.stringify(eas));
   development.build.preview.developmentClient = true;
-  expect(configurationErrors(app, development)).not.toEqual([]);
+  expect(configurationErrors(configuredAndroidDriveApp(), development)).not.toEqual([]);
+});
+
+test("Android Drive requires a new client registration for the configured package", () => {
+  const configured = configuredAndroidDriveApp();
+  delete configured.expo.extra.googleDriveAndroidClientId;
+  expect(configurationErrors(configured, eas)).toContain("Configure the public Android Drive OAuth client ID for android.package");
+  const oldPackage = configuredAndroidDriveApp();
+  oldPackage.expo.extra.googleDriveAndroidClientPackage = "com.liminalcipher.walletsync";
+  expect(configurationErrors(oldPackage, eas)).toContain("Android Drive OAuth client package must match android.package");
+  const missingPackage = configuredAndroidDriveApp();
+  delete missingPackage.expo.extra.googleDriveAndroidClientPackage;
+  expect(configurationErrors(missingPackage, eas)).toContain("Android Drive OAuth client package must match android.package");
 });
 
 test("Firebase format checks accept both supported default bucket suffixes", () => {
@@ -46,11 +65,11 @@ test("cloud builds cannot fall back to a local environment file", () => {
   expect(result.stderr).toContain("EXPO_PUBLIC_FIREBASE_APP_ID: missing");
 });
 
-test("ToScoup branding keeps the same Android identity and EAS project with full-size launcher artwork", () => {
+test("ToScoup branding uses the new Android package and existing EAS project with full-size launcher artwork", () => {
   const fs = require("node:fs");
   expect(app.expo.name).toBe("ToScoup");
   expect(app.expo.slug).toBe("wallet-sync");
-  expect(app.expo.android.package).toBe("com.liminalcipher.walletsync");
+  expect(app.expo.android.package).toBe("com.liminalcipher.toscoup");
   expect(app.expo.extra.eas.projectId).toBe("213483bd-04bc-4256-977a-4300d56de94a");
   expect(app.expo.android.adaptiveIcon.backgroundColor).toBe("#A3C9F7");
   for (const [asset, size, colourType] of [

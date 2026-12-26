@@ -2,10 +2,13 @@
 
 ToScoup uses Expo Update with the existing EAS project and the internal preview
 channel. APK version code 4 is the first configured binary; earlier APKs cannot
-receive these updates. The package and signing identity must remain unchanged.
+receive these updates. Future ToScoup builds must retain its package and signing identity.
 
-- First create an internal preview APK with the existing signing credentials and
-  preview Firebase environment. Install it over the previous build.
+- First create an internal preview APK with the dedicated ToScoup signing credentials and
+  preview Firebase environment. The new Android package installs alongside the
+  previous WalletSync/Tuck package; keep the old app until recovery of local
+  data is verified. Future ToScoup binaries should retain the new package and
+  signing identity so that they can update the installed ToScoup app.
 - For a later JavaScript or bundled asset change, run the regression tests, then
   publish with `eas update --channel preview --platform android --environment preview --message "<description>"`.
   Use the same environment and compatible native fingerprint as the installed

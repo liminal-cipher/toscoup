@@ -22,7 +22,7 @@ ToScoup treats a coupon as a record instead of a photo: it has a brand, a barcod
 
 The interface is in Korean. Each account only ever loads its own coupons. Azure is the default theme, with six presets and custom HEX colours stored per device.
 
-ToScoup was previously named WalletSync, then Tuck. The Android package ID, Expo project and backup identifiers remain unchanged for compatibility.
+ToScoup was previously named WalletSync, then Tuck. Android now uses the new package ID `com.liminalcipher.toscoup`; the Expo project, Firebase project and backup identifiers remain unchanged. The new APK installs separately from the old package. Back up device-only data before migrating, and keep the old app installed until recovery is verified.
 
 Browser captures below use local emulators and synthetic vouchers. The brand
 picker capture renders the real registration component in a layout harness.

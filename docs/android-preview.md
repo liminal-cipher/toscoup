@@ -2,7 +2,11 @@
 
 The `preview` EAS profile produces a standalone APK for direct installation on an
 Android phone. It does not need a running development server. The application ID
-is `com.liminalcipher.walletsync`, with local version code `1`.
+is `com.liminalcipher.toscoup`, with local version code `4`. It installs
+alongside the former `com.liminalcipher.walletsync` package. Retain the old
+installation and back up device-only data before migrating; synchronised data
+can be retrieved by signing in to the same Firebase account, subject to runtime
+verification.
 
 ## Account and project
 
@@ -23,7 +27,7 @@ follow the [Expo build setup](https://docs.expo.dev/build/setup/).
 
 In the existing Firebase project's settings, open **General → Your apps** and
 select the web app's SDK configuration. Register a web app in that same project
-if none exists. WalletSync uses the Firebase JavaScript SDK on Android, so use
+if none exists. ToScoup uses the Firebase JavaScript SDK on Android, so use
 the web configuration values. See the
 [Firebase configuration guidance](https://firebase.google.com/docs/web/learn-more#config-object).
 
@@ -88,9 +92,15 @@ The root configuration does not deploy Storage resources;
 Enable the Google Drive API in the same Google Cloud project used for the OAuth
 registration. Configure the consent screen and, while testing, include both
 Google accounts as test users. Register an **Android** OAuth client with
-`com.liminalcipher.walletsync` and the SHA-1 fingerprint of the existing EAS
-signing certificate. Keep its public client ID in
-`expo.extra.googleDriveAndroidClientId` in `app.json` for configuration checks.
+`com.liminalcipher.toscoup` and the SHA-1 fingerprint of the certificate that
+will sign the new EAS APK. The dedicated ToScoup signing credentials are kept
+in the existing EAS project, separate from the former package. Retain the former
+package registration while the old app remains installed. Record the newly registered public client ID in
+`expo.extra.googleDriveAndroidClientId` and its registered package in
+`expo.extra.googleDriveAndroidClientPackage` in `app.json`. The preview preflight
+blocks builds until these values are supplied and the package matches. Verify
+the actual registration and signature in the console; local format checks
+cannot establish that Google accepts the registration.
 Google's native [AuthorizationClient](https://developer.android.com/identity/authorization)
 identifies the installed app through its package and signature; the ID is not a
 client secret and is not passed as a web OAuth client ID.
@@ -99,7 +109,7 @@ The local `modules/wallet-drive-auth` Expo module requests only `drive.file`.
 It needs a rebuilt Android APK and is unavailable in Expo Go, iOS and web.
 Service account keys and custom URI schemes are not used.
 
-After installation, sign in to WalletSync and open the intended personal or
+After installation, sign in to ToScoup and open the intended personal or
 shared wallet. Under **보관·복원·알림 → Drive 연결·원본 보관·백업**, connect
 your Google account. For a shared wallet, the wallet owner creates the storage
 folder and opens it in Drive to grant the other Google account editor access.
