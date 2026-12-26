@@ -13,7 +13,7 @@ export function validateCouponDraft(draft) {
     for (const field of ["brand", "barcodeNumber", "expiryDay", "conditions", "sourceUrl", "catalogueSuggestionText"]) {
       if (form[field] !== undefined && typeof form[field] !== "string") throw new Error();
     }
-    for (const field of ["isUsed", "catalogueManual"]) {
+    for (const field of ["isUsed", "catalogueManual", "barcodeGrouping"]) {
       if (form[field] !== undefined && typeof form[field] !== "boolean") throw new Error();
     }
     if ((form.kind !== undefined && !["voucher", "external"].includes(form.kind)) ||

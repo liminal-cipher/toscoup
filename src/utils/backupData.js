@@ -6,7 +6,8 @@ import { MAX_BACKUP_BYTES, utf8ByteLength, originalByteLength } from "./inputLim
 
 export const BACKUP_VERSION = 3;
 export const LEGACY_CSV_FIELDS = ["kind", "brand", "barcodeType", "barcodeNumber", "expiryDay", "isUsed", "provider", "conditions", "sourceUrl", "deletedAt"];
-export const CSV_FIELDS = [...LEGACY_CSV_FIELDS, "catalogue"];
+const CATALOGUE_CSV_FIELDS = [...LEGACY_CSV_FIELDS, "catalogue"];
+export const CSV_FIELDS = [...CATALOGUE_CSV_FIELDS, "barcodeGrouping"];
 const dangerousCell = /^[\s]*[=+\-@\t\r]/;
 const csvCell = (value) => {
   const text = String(value ?? "");
@@ -15,7 +16,7 @@ const csvCell = (value) => {
   return `"${safe.replace(/"/g, '""')}"`;
 };
 export const toCsv = (records) => "\ufeff" + [CSV_FIELDS.map(csvCell).join(","), ...records.map((record) =>
-  CSV_FIELDS.map((field) => csvCell(field === "catalogue" ? JSON.stringify(normaliseCatalogueMetadata(record.catalogue)) : record[field])).join(","))].join("\r\n");
+  CSV_FIELDS.map((field) => csvCell(field === "catalogue" ? JSON.stringify(normaliseCatalogueMetadata(record.catalogue)) : field === "barcodeGrouping" ? record.barcodeGrouping ?? true : record[field])).join(","))].join("\r\n");
 export function parseCsv(text) {
   const rows = []; let row = [], value = "", quoted = false, closed = false;
   const source = text.replace(/^\ufeff/, "");
@@ -37,12 +38,16 @@ export function parseCsv(text) {
   if (quoted) throw new Error("CSV 따옴표가 닫히지 않았습니다.");
   if (row.length || value) { row.push(value); rows.push(row); }
   const header = rows.shift();
-  if (!header || ![CSV_FIELDS, LEGACY_CSV_FIELDS].some((fields) => header.join("|") === fields.join("|"))) throw new Error("WalletSync CSV 열 형식이 올바르지 않습니다.");
+  if (!header || ![CSV_FIELDS, CATALOGUE_CSV_FIELDS, LEGACY_CSV_FIELDS].some((fields) => header.join("|") === fields.join("|"))) throw new Error("WalletSync CSV 열 형식이 올바르지 않습니다.");
   return rows.filter((r) => r.some(Boolean)).map((r) => {
     if (r.length !== header.length) throw new Error("CSV 열 개수가 올바르지 않습니다.");
     const record = Object.fromEntries(header.map((field, i) => [field, r[i].startsWith("'") ? r[i].slice(1) : r[i]]));
     if (!["true", "false"].includes(record.isUsed)) throw new Error("CSV 사용 상태가 올바르지 않습니다.");
     record.isUsed = record.isUsed === "true";
+    if (header.includes("barcodeGrouping")) {
+      if (!["true","false"].includes(record.barcodeGrouping)) throw new Error("CSV 바코드 표시 설정이 올바르지 않습니다.");
+      record.barcodeGrouping = record.barcodeGrouping === "true";
+    }
     if (header.includes("catalogue")) {
       try { record.catalogue = normaliseCatalogueMetadata(JSON.parse(record.catalogue)); }
       catch { throw new Error("CSV 카탈로그 정보를 읽지 못했습니다. 원본 백업을 확인해 주세요."); }

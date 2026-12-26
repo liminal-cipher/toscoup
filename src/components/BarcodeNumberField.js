@@ -33,7 +33,6 @@ export default function BarcodeNumberField({ value, type, grouping, onToggleGrou
         </View>
       </TouchableOpacity>}
     </View>
-    <Text style={ui.note}>{canGroup ? "표시용 하이픈은 저장되지 않아요." : "원본 내용을 그대로 입력해 주세요."}</Text>
   </View>;
 }
 const makeStyles = quiet => StyleSheet.create({

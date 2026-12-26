@@ -4,9 +4,9 @@ import { SvgXml } from "react-native-svg";
 import { barcodeSvg } from "../utils/barcodes";
 export { encodeCode128B } from "../utils/barcodeEncoder";
 
-export default function BarcodeRenderer({ value = "", type = "code128", height = 70, maxContainerWidth = 300, containerStyle }) {
+export default function BarcodeRenderer({ value = "", type = "code128", height = 70, maxContainerWidth = 300, viewportWidth, containerStyle }) {
   const { width: windowWidth } = useWindowDimensions();
-  const available = Math.max(1, Math.min(maxContainerWidth, windowWidth - 72) - 16);
+  const available = Math.max(1, Math.min(maxContainerWidth, viewportWidth ?? windowWidth - 72) - 16);
   const result = useMemo(() => {
     if (!value) return {};
     try {

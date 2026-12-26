@@ -22,7 +22,7 @@ test("v2/v3 JSON and CSV recover exact metadata, manual balances and barcode tex
     money: { ...monetary.catalogue.money, remainingBalance: null } } });
   const records = [product, monetary, unknown];
   expect(BACKUP_VERSION).toBe(3);
-  expect(CSV_FIELDS).toEqual([...LEGACY_CSV_FIELDS, "catalogue"]);
+  expect(CSV_FIELDS).toEqual([...LEGACY_CSV_FIELDS, "catalogue", "barcodeGrouping"]);
   for (const restored of [parseBackup(json(records, 2), "json"), parseBackup(json(records), "json"), parseBackup(toCsv(records), "csv")]) {
     expect(restored).toEqual(records.map((record) => ({ ...record, deletedAt: null, original: null })));
   }
@@ -54,4 +54,17 @@ test("catalogue changes do not change duplicate identity or overwrite existing r
   const imported = normaliseCoupon({ ...existing, brand: "Changed title", catalogue: catalogue({ catalogueVersion: "test-v2" }) });
   expect(planRestore([imported], [existing])).toEqual({ additions: [], skipped: 1 });
   expect(existing.catalogue.catalogueVersion).toBe("test-v1");
+});
+
+test("barcode grouping is backward compatible and preserved through CSV and JSON without changing identity", () => {
+  const original=normaliseCoupon(coupon({barcodeNumber:"001234567890",barcodeGrouping:false}));
+  for (const restored of [parseBackup(json([original]),"json")[0],parseBackup(toCsv([original]),"csv")[0]]) {
+    expect(restored).toMatchObject({barcodeNumber:"001234567890",barcodeGrouping:false});
+  }
+  const oldHeader=[...LEGACY_CSV_FIELDS,"catalogue"];
+  const oldRow=oldHeader.map(key=>key==="catalogue"?"null":String(original[key]??""));
+  const oldCsv=[oldHeader,oldRow].map(r=>r.map(c=>'"'+c+'"').join(",")).join("\r\n");
+  expect(parseBackup(oldCsv,"csv")[0].barcodeGrouping).toBe(true);
+  expect(planRestore([{...original,barcodeGrouping:true}],[original]).skipped).toBe(1);
+  expect(()=>normaliseCoupon({...original,barcodeGrouping:"false"})).toThrow("표시 설정");
 });

@@ -25,6 +25,8 @@ import {
 import { auth } from "../../services/firebase";
 import { getWalletScope, assertWalletScope } from "../../services/walletSession";
 import BarcodeRenderer from "../../components/BarcodeRenderer";
+import BarcodeFullscreen from "../../components/BarcodeFullscreen";
+import { formatBarcodeDisplay } from "../../utils/barcodeDisplay";
 import { getExpiryInfo, filterCoupons, toDate, daysRemaining } from "../../utils/dateUtils";
 import useCalendarClock from "../../hooks/useCalendarClock";
 import { readLocal } from "../../services/localRecovery";
@@ -64,6 +66,7 @@ export default function HomeScreen() {
   const [order, setOrder] = useState("expiry");
   const [cacheNotice, setCacheNotice] = useState("");
   const [original, setOriginal] = useState(null);
+  const [fullBarcode, setFullBarcode] = useState(false);
   const [pending, setPending] = useState([]);
   const locks = useRef(new Set());
   const lifecycle = useRef(0);
@@ -77,6 +80,7 @@ export default function HomeScreen() {
       detailRequest.current++;
       setSelectedCouponId(null);
       setOriginal(null);
+      setFullBarcode(false);
     }
   }, [selectedCouponId, selectedCoupon]);
 
@@ -221,6 +225,7 @@ export default function HomeScreen() {
   const closeDetail = () => {
     detailRequest.current++;
     setOriginal(null);
+    setFullBarcode(false);
     setSelectedCouponId(null);
   };
   const showOriginal = async (coupon) => {
@@ -394,9 +399,9 @@ export default function HomeScreen() {
             <WalletIcon name="settings" size={24} color={quiet.muted}/><Text style={styles.navLabel}>설정</Text>
           </TouchableOpacity>
         </View>
-        <Modal visible={!!detail} animationType="slide" onRequestClose={() => original ? setOriginal(null) : closeDetail()}>
+        <Modal visible={!!detail} animationType="slide" onRequestClose={() => fullBarcode ? setFullBarcode(false) : original ? setOriginal(null) : closeDetail()}>
           {!!detail && <SafeAreaView style={styles.detailPage} edges={["top", "bottom"]}>
-            {original ? <View style={styles.originalView}>
+            {fullBarcode && detail.kind !== "external" ? <BarcodeFullscreen coupon={detail} onClose={() => setFullBarcode(false)} /> : original ? <View style={styles.originalView}>
               <Button label="원본 닫기" onPress={() => setOriginal(null)} secondary />
               <Image source={{ uri: original }} style={styles.originalImage} resizeMode="contain" />
             </View> : <>
@@ -426,8 +431,11 @@ export default function HomeScreen() {
                     <Button label={detail.provider === "kakaoPay" ? "카카오페이 열기" : "공식 안내 열기"} onPress={() => openOriginalProvider(detail).catch((e) => Alert.alert("열기 실패", e.message))} />
                     <Text style={ui.note}>사용 여부는 자동으로 바뀌지 않아요.</Text>
                   </View> : <View testID="coupon-pass-barcode" style={[styles.detailBarcode,{borderColor:pass.border}]}>
-                    <BarcodeRenderer value={detail.barcodeNumber || ""} type={detail.barcodeType || "code128"} height={110} maxContainerWidth={barcodeWidth} containerStyle={styles.barcodeRenderer} />
-                    <Text selectable style={styles.barcodeNumber}>{detail.barcodeNumber}</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="바코드 전체 화면" onPress={() => setFullBarcode(true)} style={styles.barcodeExpand}>
+                      <BarcodeRenderer value={detail.barcodeNumber || ""} type={detail.barcodeType || "code128"} height={110} maxContainerWidth={barcodeWidth} containerStyle={styles.barcodeRenderer} />
+                      <View style={styles.expandGlyph}><WalletIcon name="expand" size={20} color={quiet.muted}/></View>
+                    </TouchableOpacity>
+                    <Text selectable style={styles.barcodeNumber}>{formatBarcodeDisplay(detail.barcodeNumber, detail.barcodeType, detail.barcodeGrouping)}</Text>
                   </View>}
                 </View>
                 {detail.catalogue && <CatalogueDetails record={detail} identityVisible />}
@@ -533,6 +541,8 @@ const makeStyles = (quiet) => StyleSheet.create({
   detailTitle: {color:quiet.ink,fontSize:26,lineHeight:34,fontWeight:"700"},
   detailBarcode: {backgroundColor:quiet.white,padding:20,gap:10,alignItems:"center",borderTopWidth:StyleSheet.hairlineWidth||1},
   barcodeRenderer:{alignSelf:"stretch"},
+  barcodeExpand:{width:"100%",alignItems:"center",position:"relative"},
+  expandGlyph:{position:"absolute",right:0,top:0,padding:4},
   barcodeNumber: { width: "100%", textAlign: "center", color: quiet.ink, fontSize: 17, fontWeight: "600", fontVariant: ["tabular-nums"] },
   detailInfo: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, borderBottomWidth: 1, borderBottomColor: quiet.border, paddingBottom: 14 },
   infoValue: { color: quiet.ink, fontSize: 15, fontWeight: "600" },

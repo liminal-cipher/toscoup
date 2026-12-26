@@ -7,6 +7,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { Field, Button, Choices, useWalletUi } from "../../components/WalletUi";
 import BarcodeRenderer from "../../components/BarcodeRenderer";
+import { formatBarcodeDisplay } from "../../utils/barcodeDisplay";
 import BarcodeNumberField from "../../components/BarcodeNumberField";
 import BrandPicker from "../../components/BrandPicker";
 import WalletIcon from "../../components/WalletIcon";
@@ -30,7 +31,7 @@ import useCalendarClock from "../../hooks/useCalendarClock";
 
 // New coupons start without an expiry date: a guessed default would be saved
 // silently whenever the printed date was overlooked.
-const initialForm = () => ({ kind: "voucher", brand: "", barcodeNumber: "", barcodeType: "code128", expiryDay: "",
+const initialForm = () => ({ kind: "voucher", brand: "", barcodeNumber: "", barcodeType: "code128", barcodeGrouping: true, expiryDay: "",
   provider: "other", conditions: "", sourceUrl: "", isUsed: false, image: null });
 export default function AddCouponScreen({ navigation, route }) {
   const { ui, quiet } = useWalletUi();
@@ -43,7 +44,6 @@ export default function AddCouponScreen({ navigation, route }) {
   const [step, setStep] = useState(id ? 2 : 1);
   const [stepError, setStepError] = useState("");
   const [typeOpen, setTypeOpen] = useState(false);
-  const [barcodeGrouping, setBarcodeGrouping] = useState(true);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false);
@@ -68,7 +68,7 @@ export default function AddCouponScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     saved.current = false;
-    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setBarcodeGrouping(true); setExtrasOpen(false); setImportNotice(""); setOriginalOpen(false);
+    setReady(false); setDirty(false); setDraft(null); setRevision(0); setForm(initialForm()); setSaveError(""); setStepError(""); setStep(id ? 2 : 1); setTypeOpen(false); setExtrasOpen(false); setImportNotice(""); setOriginalOpen(false);
     (async () => {
       const record = id ? await getCoupon(id) : null;
       const cached = validateCouponDraft(await readLocal(uid, section, null, scope));
@@ -292,7 +292,7 @@ export default function AddCouponScreen({ navigation, route }) {
         <BrandPicker form={form} onChange={changeFields} uid={uid} disabled={locked} compact />
         {!form.catalogue && <Field label={form.kind === "external" ? "혜택 이름" : "상품명"} value={form.brand} placeholder={form.kind === "external" ? "혜택 이름 입력" : "상품명 입력"} onChangeText={(v) => change("brand", v)} maxLength={200} editable={!locked} />}
         {form.kind === "voucher" ? <>
-          <BarcodeNumberField type={form.barcodeType} value={form.barcodeNumber} grouping={barcodeGrouping} onToggleGrouping={setBarcodeGrouping}
+          <BarcodeNumberField type={form.barcodeType} value={form.barcodeNumber} grouping={form.barcodeGrouping !== false} onToggleGrouping={(enabled) => change("barcodeGrouping", enabled)}
             labelAccessory={<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:typeOpen}} style={journey.textAction} onPress={() => setTypeOpen(!typeOpen)}><Text style={journey.actionText}>{form.barcodeType.toUpperCase()} {typeOpen ? "▴" : "▾"}</Text></TouchableOpacity>}
             onChange={(v) => change("barcodeNumber", v)} disabled={locked} />
           {typeOpen && <Choices options={BARCODE_TYPES.map((t) => [t, t.toUpperCase()])} value={form.barcodeType} onChange={(v) => {change("barcodeType", v);setTypeOpen(false);}} disabled={locked} />}
@@ -313,7 +313,7 @@ export default function AddCouponScreen({ navigation, route }) {
           <View style={journey.reviewRow}><Text style={ui.note}>만료일</Text><Text style={journey.label}>{form.expiryDay}</Text></View>
           {form.kind === "voucher" ? <>
             <BarcodeRenderer value={form.barcodeNumber} type={form.barcodeType} height={82} />
-            <Text selectable style={journey.reviewNumber}>{form.barcodeNumber}</Text>
+            <Text selectable style={journey.reviewNumber}>{formatBarcodeDisplay(form.barcodeNumber, form.barcodeType, form.barcodeGrouping)}</Text>
           </> : <View style={journey.reviewRow}><Text style={ui.note}>사용할 앱</Text><Text style={journey.label}>{PROVIDERS[form.provider]?.label || "기타"}</Text></View>}
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:extrasOpen}} onPress={() => setExtrasOpen(!extrasOpen)} style={journey.method}>

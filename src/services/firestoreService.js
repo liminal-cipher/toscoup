@@ -173,5 +173,5 @@ export const restoreCouponVersion = async (id, version, expectedRevision) => {
   const record = snapshot.data().record;
   if (!belongsToScope(record, scope)) throw new Error("다른 계정이나 쿠폰함의 이력입니다.");
   // A pre-catalogue version must clear metadata added by a later revision.
-  return updateCoupon(id, { ...record, catalogue: record.catalogue ?? null, deletedAt: record.deletedAt || null }, expectedRevision);
+  return updateCoupon(id, { ...record, barcodeGrouping: record.barcodeGrouping ?? true, catalogue: record.catalogue ?? null, deletedAt: record.deletedAt || null }, expectedRevision);
 };

@@ -21,6 +21,7 @@ export function normaliseCoupon(input) {
   if ((input.expiryDay || input.expiryDate) && !expiryDay) throw new Error("유효한 만료일을 입력해 주세요 (YYYY-MM-DD).");
   const barcodeNumber = typeof input.barcodeNumber === "string" ? input.barcodeNumber : "";
   const barcodeType = input.barcodeType || "code128";
+  if (input.barcodeGrouping !== undefined && typeof input.barcodeGrouping !== "boolean") throw new Error("바코드 표시 설정이 올바르지 않습니다.");
   if (!BARCODE_TYPES.includes(barcodeType)) throw new Error("지원하지 않는 바코드 종류입니다.");
   if (kind === "voucher" && (!barcodeNumber || barcodeNumber.length > 4096)) throw new Error("바코드 원문을 입력해 주세요 (최대 4096자).");
   const provider = input.provider || "other";
@@ -29,7 +30,7 @@ export function normaliseCoupon(input) {
   if (typeof conditions !== "string" || conditions.length > 5000) throw new Error("이용 조건은 최대 5000자입니다.");
   if (input.isUsed !== undefined && typeof input.isUsed !== "boolean") throw new Error("사용 상태가 올바르지 않습니다.");
   return {
-    kind, brand, expiryDay, barcodeNumber: kind === "voucher" ? barcodeNumber : "", barcodeType,
+    kind, brand, expiryDay, barcodeNumber: kind === "voucher" ? barcodeNumber : "", barcodeType, barcodeGrouping: input.barcodeGrouping ?? true,
     isUsed: input.isUsed ?? false, provider, conditions,
     sourceUrl: safeSourceUrl(input.sourceUrl || ""),
     image: validateImage(input.image),

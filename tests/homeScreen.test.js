@@ -4,7 +4,7 @@ jest.mock("react-native", () => {
   return { View: "View", Text: "Text", TextInput: "TextInput", TouchableOpacity: "TouchableOpacity", ScrollView: "ScrollView", Image: "Image",
     ActivityIndicator: "ActivityIndicator", StatusBar: "StatusBar", RefreshControl: "RefreshControl",
     FlatList: (props) => React.createElement("FlatList", props, props.data.map((item) => React.createElement("View", { key: item.id }, props.renderItem({ item })))),
-    Modal: ({ visible, children }) => visible ? React.createElement("Modal", null, children) : null,
+    Modal: ({ visible, children, ...props }) => visible ? React.createElement("Modal", props, children) : null,
     useWindowDimensions: () => ({ width: 390, height: 844 }), StyleSheet: { create: (value) => value } };
 });
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
@@ -196,4 +196,25 @@ test("expiry headings appear only for expiry sort and preserve the original item
   await act(async () => button("이름순").props.onPress());
   expect(headers()).not.toContain("7일 이내 만료");
   expect(renderer.root.findByType("FlatList").props.data.map(r=>r.id)).toEqual(["far","soon","unknown"]);
+});
+
+test("fullscreen rotates only the presentation and respects the saved grouping toggle", async () => {
+  await mount();
+  const coupon=record("grouped",{brand:"테스트 금액권",barcodeNumber:"001234567890",barcodeType:"code128",barcodeGrouping:true});
+  await act(async () => receive([coupon],{fromCache:false}));
+  await act(async () => accessibleButton("테스트 금액권 바코드 보기").props.onPress());
+  expect(renderer.root.findAllByType("Text").some(n=>n.children.join("")==="0012-3456-7890")).toBe(true);
+  await act(async () => accessibleButton("바코드 전체 화면").props.onPress());
+  const canvas=renderer.root.findByProps({testID:"barcode-landscape-canvas"});
+  expect(canvas.props.style[1]).toMatchObject({width:844,height:390,transform:[{rotate:"90deg"}]});
+  const barcode=renderer.root.findByType("BarcodeRenderer");
+  expect(barcode.props).toMatchObject({value:"001234567890",type:"code128",viewportWidth:796});
+  expect(renderer.root.findAllByType("Text").some(n=>n.children.join("")==="0012-3456-7890")).toBe(true);
+  await act(async () => accessibleButton("전체 화면 닫기").props.onPress());
+  expect(accessibleButton("바코드 전체 화면")).toBeDefined();
+  await act(async () => receive([{...coupon,barcodeGrouping:false}],{fromCache:false}));
+  await act(async () => accessibleButton("바코드 전체 화면").props.onPress());
+  expect(renderer.root.findAllByType("Text").some(n=>n.children.join("")==="001234567890")).toBe(true);
+  await act(async () => renderer.root.findByType("Modal").props.onRequestClose());
+  expect(accessibleButton("바코드 전체 화면")).toBeDefined();
 });

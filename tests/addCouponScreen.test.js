@@ -463,9 +463,9 @@ test("display-only barcode grouping never changes the actual draft or saved payl
   await act(async () => toggle().props.onPress());
   expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
   await reviewStep();
-  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "001234567890")).toBe(true);
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "0012-3456-7890")).toBe(true);
   await act(async () => button("쿠폰 등록").props.onPress());
-  expect(firestore.addCoupon).toHaveBeenCalledWith(expect.objectContaining({barcodeNumber:"001234567890"}));
+  expect(firestore.addCoupon).toHaveBeenCalledWith(expect.objectContaining({barcodeNumber:"001234567890",barcodeGrouping:true}));
 });
 
 test("original hyphens, spaces, alphanumeric values and QR contents remain literal", async () => {
@@ -561,4 +561,20 @@ test("a generated title is visible at review and a custom title can be reset", a
   expect(localValues.get("draft:new").form.brand).toBe("내 커피");
   await act(async () => button("자동 이름 사용").props.onPress());
   expect(localValues.get("draft:new").form.brand).toBe("폴 바셋 특별 커피");
+});
+
+test("barcode display setting survives draft and editing saved records without changing encoded data", async () => {
+  firestore.getCoupon.mockResolvedValue({id:"format",brand:"Coffee",barcodeNumber:"001234567890",barcodeType:"code128",barcodeGrouping:false,expiryDay:"2027-01-10",revision:3});
+  firestore.updateCoupon.mockResolvedValue();
+  await act(async () => { renderer = create(React.createElement(Screen,{navigation,route:{params:{id:"format"}}})); await flush(); });
+  expect(field("바코드 번호").props.value).toBe("001234567890");
+  expect(accessibleButton("표시용 하이픈").props.accessibilityState.checked).toBe(false);
+  await act(async () => accessibleButton("표시용 하이픈").props.onPress());
+  expect(field("바코드 번호").props.value).toBe("0012-3456-7890");
+  await act(async () => accessibleButton("표시용 하이픈").props.onPress());
+  expect(localValues.get("draft:format").form).toMatchObject({barcodeNumber:"001234567890",barcodeGrouping:false});
+  await reviewStep();
+  expect(renderer.root.findAllByType("Text").some(t=>t.children.join("") === "001234567890")).toBe(true);
+  await act(async () => button("변경 저장").props.onPress());
+  expect(firestore.updateCoupon).toHaveBeenCalledWith("format",expect.objectContaining({barcodeNumber:"001234567890",barcodeGrouping:false}),3);
 });

@@ -51,6 +51,15 @@ integration("transactional coupon recovery", () => {
     expect(restored).toMatchObject({ brand: "Coffee", revision: 5 });
     expect(await service.fetchCouponHistory(ref.id)).toHaveLength(4);
   });
+  test("display preference is saved and restored without changing the voucher identity", async () => {
+    const ref = await service.addCoupon(input({barcodeNumber:"001234567890",barcodeGrouping:false}));
+    expect(await service.getCoupon(ref.id)).toMatchObject({barcodeNumber:"001234567890",barcodeGrouping:false});
+    await service.updateCoupon(ref.id,{barcodeGrouping:true},1);
+    expect(await service.getCoupon(ref.id)).toMatchObject({barcodeNumber:"001234567890",barcodeGrouping:true});
+    await expect(service.addCoupon(input({barcodeNumber:"001234567890",barcodeGrouping:false}))).rejects.toThrow("같은");
+    await service.restoreCouponVersion(ref.id,1,2);
+    expect(await service.getCoupon(ref.id)).toMatchObject({barcodeNumber:"001234567890",barcodeGrouping:false});
+  });
   test("changing a barcode reserves the new identity and releases the previous one", async () => {
     const first = await service.addCoupon(input());
     const second = await service.addCoupon(input({ barcodeNumber: "other" }));
