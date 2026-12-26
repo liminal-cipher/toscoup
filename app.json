@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.liminalcipher.walletsync",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#175BDD"
@@ -60,6 +60,14 @@
         "projectId": "213483bd-04bc-4256-977a-4300d56de94a"
       }
     },
-    "owner": "liminal-cipher"
+    "owner": "liminal-cipher",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/213483bd-04bc-4256-977a-4300d56de94a",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
