@@ -163,7 +163,7 @@ export async function readDriveOriginal(image) {
 function assertImageScope(image, context) {
   if (!image || !/^[a-f0-9-]{36}$/i.test(image.id) || !/^[A-Za-z0-9_-]{1,128}$/.test(image.ownerId) || !["image/png", "image/jpeg", "image/webp"].includes(image.mime) ||
       (context.scope.walletId ? image.walletId !== context.scope.walletId : image.walletId || image.ownerId !== context.uid)) {
-    throw new Error("다른 계정·쿠폰함의 원본입니다.");
+    throw new Error("다른 계정이나 쿠폰함의 원본입니다.");
   }
 }
 export async function saveDriveBackup(text) {

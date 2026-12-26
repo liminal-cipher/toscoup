@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, View, Text, StyleSheet } from "react-native";
-import { Button, ui } from "./WalletUi";
+import { Button, useWalletUi } from "./WalletUi";
 
 export function useConfirmation() {
   const [request, setRequest] = useState(null);
@@ -20,6 +20,7 @@ export function useConfirmation() {
 }
 
 export default function ConfirmationDialog({ request, onConfirm, onCancel }) {
+  const { ui } = useWalletUi();
   return <Modal visible={!!request} transparent animationType="fade" onRequestClose={onCancel}>
     <View style={styles.overlay}>
       <View accessibilityViewIsModal accessibilityRole="alert" style={[ui.card, styles.dialog]}>

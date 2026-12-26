@@ -56,7 +56,7 @@ export async function exportWallet(format, includeOriginals = true, sourceRecord
   }
   assertAccount(uid, scope);
   const selected = selectBackupRange(records, range);
-  if (selected.length > 2000) throw new Error("한 백업은 최대 2000개입니다. 시작·끝 번호를 조정해 나눠 내보내 주세요.");
+  if (selected.length > 2000) throw new Error("한 백업은 최대 2000개입니다. 시작 번호와 끝 번호를 조정해 나눠 내보내 주세요.");
   const portable = []; let originalBytes = 0;
   for (const record of selected) {
     assertAccount(uid, scope);
@@ -64,7 +64,7 @@ export async function exportWallet(format, includeOriginals = true, sourceRecord
     if (format === "json" && includeOriginals && record.image) {
       original = await imageDataUri(record.image);
       originalBytes += originalByteLength(original);
-      if (originalBytes > 35 * 1024 * 1024) throw new Error("원본 합계가 35MB를 넘습니다. 시작·끝 번호를 조정해 나눠 내보내 주세요.");
+      if (originalBytes > 35 * 1024 * 1024) throw new Error("원본 합계가 35MB를 넘습니다. 시작 번호와 끝 번호를 조정해 나눠 내보내 주세요.");
     }
     portable.push({ ...normaliseCoupon({ ...record, image: null }), deletedAt: record.deletedAt || null,
       ...(original ? { original } : {}), image: null });
@@ -80,7 +80,7 @@ export async function exportWallet(format, includeOriginals = true, sourceRecord
     if (destination) { assertAccount(uid, scope); return destination(text); }
     return shareText(text, "json", "application/json", uid, scope);
   }
-  const html = `<html><head><meta charset="utf-8"><style>body{font-family:sans-serif}article{page-break-inside:avoid;border:1px solid #ccc;padding:18px;margin:20px}svg{max-width:100%;height:100px}p{white-space:pre-wrap;word-break:break-all}</style></head><body><h1>WalletSync</h1>${portable.map((record) => {
+  const html = `<html><head><meta charset="utf-8"><style>body{font-family:sans-serif}article{page-break-inside:avoid;border:1px solid #ccc;padding:18px;margin:20px}svg{max-width:100%;height:100px}p{white-space:pre-wrap;word-break:break-all}</style></head><body><h1>Tuck</h1>${portable.map((record) => {
     let barcode = "";
     try { if (record.kind !== "external") barcode = barcodeSvg(record.barcodeNumber, record.barcodeType); } catch { barcode = "<p>Barcode unavailable; check the original.</p>"; }
     return `<article><h2>${escapeHtml(record.brand)}</h2><p>${escapeHtml(record.expiryDay)} · ${record.deletedAt ? "Trash" : record.isUsed ? "Used" : "Unused"}</p>${barcode}<p>${escapeHtml(record.barcodeNumber)}</p>${catalogueDetailLines(record).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}<p>${escapeHtml(record.conditions)}</p><p>${escapeHtml(record.sourceUrl)}</p></article>`;

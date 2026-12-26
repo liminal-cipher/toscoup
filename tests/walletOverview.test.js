@@ -26,3 +26,14 @@ test("wallet searches raw barcode and conditions without changing the stored pay
   expect(filterCoupons([record], "active", "주말", now)).toEqual([record]);
   expect(record.barcodeNumber).toBe("0012-3456");
 });
+test("expiry sections preserve sorting, unknown dates and boundaries",()=>{
+ const {expirySections}=require("../src/utils/walletOverview");
+ const data=[{id:"past",expiryDay:"2026-10-26"},{id:"today",expiryDay:"2026-10-27"},{id:"week",expiryDay:"2026-11-03"},{id:"later",expiryDay:"2026-11-04"},{id:"none"}];
+ expect(expirySections(data,"expiry","all",now)).toEqual([
+ {label:"만료일 지남",firstId:"past",lastId:"past",count:1},
+ {label:"7일 이내 만료",firstId:"today",lastId:"week",count:2},
+ {label:"그 이후",firstId:"later",lastId:"later",count:1},
+ {label:"만료일 미정",firstId:"none",lastId:"none",count:1}]);
+ expect(expirySections(data,"newest","all",now)).toEqual([]);
+ expect(expirySections(data,"expiry","used",now)).toEqual([]);
+});

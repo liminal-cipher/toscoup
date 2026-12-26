@@ -13,7 +13,7 @@ export function openLocalDatabase(name, storeName) {
       if (!request.result.objectStoreNames.contains(storeName)) request.result.createObjectStore(storeName);
     };
     request.onblocked = () => fail("다른 탭이 기기 저장소를 사용 중입니다. 다른 탭을 닫고 다시 시도해 주세요.");
-    request.onerror = () => fail("기기 저장소를 열 수 없습니다. 브라우저 저장 공간·권한을 확인해 주세요.");
+    request.onerror = () => fail("기기 저장소를 열 수 없습니다. 브라우저 저장 공간과 권한을 확인해 주세요.");
     request.onsuccess = () => {
       const db = request.result;
       if (settled) { db.close(); return; }

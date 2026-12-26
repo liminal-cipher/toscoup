@@ -1,9 +1,10 @@
 import React, { useRef, useState } from "react";
-import { Text } from "react-native";
-import { Page, Field, Button, ui } from "../../components/WalletUi";
+import { WalletText as Text } from "../../components/WalletTypography";
+import { Page, Field, Button, useWalletUi } from "../../components/WalletUi";
 import { resetPassword, getAuthErrorMessage } from "../../services/authService";
 
 export default function ResetPasswordScreen({ navigation }) {
+  const { ui } = useWalletUi();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -19,7 +20,7 @@ export default function ResetPasswordScreen({ navigation }) {
     finally { pending.current = false; setBusy(false); }
   };
   return <Page title="비밀번호 재설정" navigation={navigation}>
-    <Text style={ui.note}>가입한 이메일로 비밀번호 재설정 링크를 요청합니다. 기존 쿠폰은 유지됩니다.</Text>
+    <Text style={ui.note}>가입한 이메일로 재설정 링크를 보내드려요.</Text>
     <Field label="이메일" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!busy} />
     <Button label={busy ? "요청 중..." : "재설정 이메일 요청"} onPress={submit} disabled={busy} />
     {!!message && <Text accessibilityRole="alert" style={ui.note}>{message}</Text>}

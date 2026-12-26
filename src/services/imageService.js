@@ -29,7 +29,7 @@ export async function retainImage(asset) {
   if (!uid) throw new Error("로그인이 필요합니다.");
   const scope = getWalletScope(uid);
   const mime = asset.mimeType || "image/jpeg";
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("JPEG·PNG·WebP 이미지를 선택해 주세요.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("JPEG, PNG 또는 WebP 이미지를 선택해 주세요.");
   const id = Crypto.randomUUID();
   const key = `${uid}/${id}`;
   if (Platform.OS === "web") {
@@ -55,7 +55,7 @@ function requireImage(image) {
   validateImage(image);
   const uid = auth.currentUser?.uid;
   const scope = getWalletScope(uid);
-  if (!uid || !image || (image.walletId ? image.walletId !== scope.walletId : image.ownerId !== uid || scope.walletId)) throw new Error("원본 이미지 계정·쿠폰함을 확인해 주세요.");
+  if (!uid || !image || (image.walletId ? image.walletId !== scope.walletId : image.ownerId !== uid || scope.walletId)) throw new Error("원본 이미지 계정과 쿠폰함을 확인해 주세요.");
 }
 async function remoteBytes(image) {
   requireImage(image);

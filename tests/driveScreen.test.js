@@ -34,9 +34,9 @@ test("Google account selection and folder checks are separate explicit actions",
   await act(async () => button("Google 계정 다시 선택").props.onPress());
   expect(text()).toContain("second@example.test");
   drive.checkDriveFolder.mockRejectedValue(new Error("folder permission denied"));
-  await act(async () => button("공유·보관 폴더 접근 확인").props.onPress());
+  await act(async () => button("폴더 접근 확인").props.onPress());
   expect(text()).toContain("folder permission denied");
-  expect(button("Drive에서 폴더 열기·공유 설정")).toBeUndefined();
+  expect(button("Drive에서 폴더 열기")).toBeUndefined();
 });
 test("a failed complete-original backup is not labelled saved", async () => {
   await mount(); backup.exportWallet.mockRejectedValue(new Error("원본을 찾을 수 없습니다"));

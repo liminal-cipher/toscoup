@@ -42,11 +42,11 @@ test("OCR suggestions require a brand and are suggestions rather than mutations"
 });
 test("selection generates a title but never invents a variant, price, expiry or barcode", () => {
   const form = chooseCatalogue(base(), "paul-bassett", "lungo");
-  expect(form).toMatchObject({ brand: "폴 바셋 · 룽고", barcodeNumber: "00-12 34", expiryDay: "2027-01-01", image: null });
+  expect(form).toMatchObject({ brand: "폴 바셋 룽고", barcodeNumber: "00-12 34", expiryDay: "2027-01-01", image: null });
   expect(form.catalogue).toMatchObject({ productId: "lungo", variantId: null, money: null });
   expect(() => chooseCatalogue(form, "paul-bassett", "lungo", "grand")).toThrow("옵션");
   const variant = chooseCatalogue(form, "paul-bassett", "iced-latte", "grand");
-  expect(variant.brand).toBe("폴 바셋 · 아이스 카페라떼 · Grand");
+  expect(variant.brand).toBe("폴 바셋 아이스 카페라떼 (Grand)");
   expect(chooseCatalogue(variant, "daiso").catalogue).toMatchObject({ productId: null, variantId: null, benefitType: "monetary" });
 });
 test("custom names, edited titles and original amounts survive corrections and backup round trips", () => {
@@ -54,7 +54,7 @@ test("custom names, edited titles and original amounts survive corrections and b
   form = changeMoneyInput(form, "faceValue", "10000");
   form = changeMoneyInput(form, "purchasePrice", "9000");
   form = changeMoneyInput(form, "remainingBalance", "0");
-  expect(form.brand).toBe("올리브영 · 10,000원 금액권");
+  expect(form.brand).toBe("올리브영 10,000원 금액권");
   form.brand = "My own title";
   form = changeMoneyInput(form, "faceValue", "20000");
   expect(form.brand).toBe("My own title");

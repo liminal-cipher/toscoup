@@ -1,29 +1,29 @@
-export const quiet = {
-  canvas: "#F5F5F7", surface: "#FFFFFF", ink: "#18181B", muted: "#505963",
-  primary: "#193B59", subtle: "#E7EDF2", border: "#DADDE1",
-  warning: "#A33916", danger: "#9F1239", white: "#FFFFFF",
-};
+import { paletteFor } from "./walletPalette";
+import { automaticPassTitle, isAutomaticCatalogueTitle } from "../utils/couponTitle";
+
+export const quiet = paletteFor();
 
 // These are presentation accents, not official brand colours. Unknown and
 // manually entered coupons share a neutral pass rather than guessing a brand.
 const brandAccents = {
-  starbucks: "#214D42", compose: "#65501C", mega: "#65501C",
-  daiso: "#8F3D49", "paul-bassett": "#453C38", hollys: "#8F3D49",
-  "mammoth-coffee": "#43404C", "mammoth-express": "#43404C", ediya: "#274B6B", paik: "#465E74",
-  gongcha: "#763846", "baskin-robbins": "#713D66", "paris-baguette": "#274B6B",
-  "tous-les-jours": "#214D42", dunkin: "#765131",
+  starbucks: "#00865A", compose: "#CAA119", mega: "#F4C51B",
+  daiso: "#D92A43", "paul-bassett": "#816453", hollys: "#D92A43",
+  "mammoth-coffee": "#625A9E", "mammoth-express": "#625A9E", ediya: "#1868B8", paik: "#2893DE",
+  gongcha: "#C43B54", "baskin-robbins": "#E85CAB", "paris-baguette": "#2684D7",
+  "tous-les-jours": "#17866A", dunkin: "#E88435",
 };
 
-export function passAccent(coupon) {
+export function passAccent(coupon, palette = quiet) {
   if (coupon.isUsed) return "#53565D";
   return Object.prototype.hasOwnProperty.call(brandAccents, coupon.catalogue?.brandId)
-    ? brandAccents[coupon.catalogue.brandId] : quiet.primary;
+    ? brandAccents[coupon.catalogue.brandId] : palette.primary;
 }
 
 // The persisted title stays intact for search, accessibility and editing. Only
 // avoid repeating a catalogue brand in the pass when it is an exact prefix.
 export function passIdentity(coupon) {
   const name = coupon.catalogue?.snapshot?.brandName || coupon.brand;
+  if (isAutomaticCatalogueTitle(coupon.brand, coupon.catalogue)) return { name, title: automaticPassTitle(coupon.catalogue) };
   const prefix = `${name} · `;
   const title = coupon.brand === name ? "" : coupon.brand.startsWith(prefix)
     ? coupon.brand.slice(prefix.length) : coupon.brand;

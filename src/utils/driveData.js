@@ -25,7 +25,7 @@ export function validateDriveFile(file, expected) {
   if (!file || file.id !== expected.fileId || file.trashed || file.mimeType !== expected.mime || Number(file.size) !== expected.size ||
       expected.size <= 0 || expected.size > MAX_BACKUP_BYTES || !file.parents?.includes(expected.folderId) ||
       (file.sha256Checksum && file.sha256Checksum !== expected.sha256)) {
-    throw new Error("Drive 파일의 내용·위치가 달라졌습니다. 기존 파일과 기기 원본은 유지됩니다.");
+    throw new Error("Drive 파일의 내용이나 위치가 달라졌습니다. 기존 파일과 기기 원본은 유지됩니다.");
   }
   return file;
 }

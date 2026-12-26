@@ -1,4 +1,4 @@
-# WalletSync
+# Tuck
 
 > A cross-platform coupon wallet that tracks voucher expiry dates and renders scannable barcodes.
 
@@ -10,7 +10,7 @@
 
 Gift vouchers arrive as images in chat rooms and end up buried in the camera roll. The gallery does not know that a picture is worth money, so it cannot sort by expiry date, cannot tell which ones are already spent, and cannot warn that one runs out this week. The value quietly expires.
 
-WalletSync treats a coupon as a record instead of a photo: it has a brand, a barcode, an expiry date, and a used-or-not state, and those are the four things the app is built around.
+Tuck treats a coupon as a record instead of a photo: it has a brand, a barcode, an expiry date, and a used-or-not state, and those are the four things the app is built around.
 
 ## What It Does
 
@@ -20,7 +20,9 @@ WalletSync treats a coupon as a record instead of a photo: it has a brand, a bar
 - Track payment-app events with conditions and original-provider links. Dynamic payment credentials remain in the provider's app.
 - Synchronise records through Firestore, recover deletions from trash and edits from version history, and export JSON · CSV · PDF. Validated JSON and CSV restores add missing coupons without overwriting existing records.
 
-The interface is in Korean. Each account only ever loads its own coupons.
+The interface is in Korean. Each account only ever loads its own coupons. Azure is the default theme, with six presets and custom HEX colours stored per device.
+
+Tuck was previously named WalletSync. The repository, package ID and backup identifiers are unchanged for compatibility.
 
 Browser captures below use local emulators and synthetic vouchers. The brand
 picker capture renders the real registration component in a layout harness.

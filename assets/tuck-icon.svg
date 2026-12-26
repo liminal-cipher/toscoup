@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <mask id="ticket-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="white"/>
+      <circle cx="82" cy="97" r="13" fill="black"/>
+      <circle cx="183" cy="97" r="13" fill="black"/>
+    </mask>
+    <g id="tuck-mark">
+      <g transform="rotate(12 132 110)">
+        <rect x="82" y="27" width="101" height="122" rx="15" fill="#FFFFFF" mask="url(#ticket-cutout)"/>
+      </g>
+      <path d="M42 126H214V192Q214 211 195 211H61Q42 211 42 192Z" fill="#E2EEFF"/>
+      <path d="M51 130L128 160L205 130" fill="none" stroke="#175BDD" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <rect id="tile" width="256" height="256" fill="#175BDD"/>
+  <use href="#tuck-mark"/>
+</svg>

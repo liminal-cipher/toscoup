@@ -1,5 +1,5 @@
 global.IS_REACT_ACT_ENVIRONMENT = true;
-jest.mock("react-native", () => ({ View: "View", Text: "Text", TextInput: "TextInput", TouchableOpacity: "TouchableOpacity", StatusBar: "StatusBar", StyleSheet: { create: (value) => value } }));
+jest.mock("react-native", () => ({ View: "View", ScrollView: "ScrollView", KeyboardAvoidingView: "KeyboardAvoidingView", Platform:{OS:"web"}, Image: "Image", Text: "Text", TextInput: "TextInput", TouchableOpacity: "TouchableOpacity", StatusBar: "StatusBar", StyleSheet: { create: (value) => value } }));
 jest.mock("../src/services/authService", () => ({ loginUser: jest.fn(), signUpUser: jest.fn(), getAuthErrorMessage: () => "연결 오류" }));
 jest.mock("../src/utils/feedback", () => ({ Alert: { alert: jest.fn() } }));
 const React = require("react");

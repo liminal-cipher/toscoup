@@ -45,3 +45,22 @@ test("cloud builds cannot fall back to a local environment file", () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("EXPO_PUBLIC_FIREBASE_APP_ID: missing");
 });
+
+test("Tuck branding keeps the same Android identity and EAS project with full-size launcher artwork", () => {
+  const fs = require("node:fs");
+  expect(app.expo.name).toBe("Tuck");
+  expect(app.expo.slug).toBe("wallet-sync");
+  expect(app.expo.android.package).toBe("com.liminalcipher.walletsync");
+  expect(app.expo.extra.eas.projectId).toBe("213483bd-04bc-4256-977a-4300d56de94a");
+  expect(app.expo.android.adaptiveIcon.backgroundColor).toBe("#175BDD");
+  for (const [asset, size, colourType] of [
+    [app.expo.icon,1024,2],[app.expo.android.adaptiveIcon.foregroundImage,1024,6],
+    [app.expo.splash.image,1024,6],[app.expo.web.favicon,64,6],
+  ]) {
+    const png=fs.readFileSync(path.resolve(__dirname,"..",asset));
+    expect(png.toString("ascii",12,16)).toBe("IHDR");
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+    expect(png[25]).toBe(colourType);
+  }
+});

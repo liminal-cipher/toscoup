@@ -35,3 +35,19 @@ function walletOverview(records, now = new Date()) {
   return result;
 }
 module.exports = { sortWalletCoupons, walletOverview };
+
+// Input is already filtered and sorted. Build contiguous sections without
+// changing the order, and leave non-expiry sorting and used history ungrouped.
+function expirySections(records, order = "expiry", filter = "active", now = new Date()) {
+  if (order !== "expiry" || filter === "used") return [];
+  const groups = [];
+  for (const record of records) {
+    const days = daysRemaining(record.expiryDay || record.expiryDate, now);
+    const label = days === null ? "만료일 미정" : days < 0 ? "만료일 지남" : days <= 7 ? "7일 이내 만료" : "그 이후";
+    let group = groups[groups.length - 1];
+    if (!group || group.label !== label) { group = { label, records: [] }; groups.push(group); }
+    group.records.push(record);
+  }
+  return groups.map(({label, records: items}) => ({label, firstId: items[0].id, lastId: items[items.length - 1].id, count: items.length}));
+}
+module.exports.expirySections = expirySections;

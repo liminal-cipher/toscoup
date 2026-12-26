@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from "react";
-import { NavigationContainer } from "@react-navigation/native";
+import React, { useState, useEffect, useMemo } from "react";
+import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { useFonts } from "expo-font";
 import { WalletFontContext } from "./src/components/WalletTypography";
-import { quiet } from "./src/components/quietTheme";
+import WalletThemeProvider from "./src/components/WalletThemeProvider";
+import { useWalletTheme, useThemedStyles } from "./src/components/WalletThemeContext";
+import AppearanceScreen from "./src/screens/home/AppearanceScreen";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./src/services/firebase";
 import { startCouponNotificationSync } from "./src/services/couponNotificationSync";
@@ -24,6 +26,16 @@ import ResetPasswordScreen from "./src/screens/auth/ResetPasswordScreen";
 const Stack = createNativeStackNavigator();
 
 export default function App() {
+  return <WalletThemeProvider><WalletApp /></WalletThemeProvider>;
+}
+
+function WalletApp() {
+  const { palette: quiet, ready: themeReady } = useWalletTheme();
+  const styles = useThemedStyles(makeStyles, quiet);
+  const navigationTheme = useMemo(() => ({
+    ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: quiet.primary, background: quiet.canvas,
+      card: quiet.surface, text: quiet.ink, border: quiet.border, notification: quiet.danger },
+  }), [quiet]);
   const [fontsLoaded, fontError] = useFonts({
     "SUIT-Regular": require("./assets/fonts/SUIT-Regular.ttf"),
     "SUIT-SemiBold": require("./assets/fonts/SUIT-SemiBold.ttf"),
@@ -51,7 +63,7 @@ export default function App() {
     };
   }, []);
 
-  if (initializing || (!fontsLoaded && !fontError)) {
+  if (initializing || !themeReady || (!fontsLoaded && !fontError)) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={quiet.primary} />
@@ -61,7 +73,7 @@ export default function App() {
 
   return (
     <WalletFontContext.Provider value={fontsLoaded}>
-    <NavigationContainer>
+    <NavigationContainer theme={navigationTheme}>
       {user ? (
         <Stack.Navigator key={`${user.uid}:${scope.walletId || "personal"}:${scope.generation}`}>
           <Stack.Screen
@@ -74,6 +86,7 @@ export default function App() {
             component={AddCouponScreen}
             options={{ headerShown: false }}
           />
+          <Stack.Screen name="Appearance" component={AppearanceScreen} options={{ headerShown: false }} />
           <Stack.Screen name="WalletTools" component={WalletToolsScreen} options={{ headerShown: false }} />
           <Stack.Screen name="CouponHistory" component={CouponHistoryScreen} options={{ headerShown: false }} />
           <Stack.Screen name="SharedWallet" component={SharedWalletScreen} options={{ headerShown: false }} />
@@ -99,7 +112,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (quiet) => StyleSheet.create({
   loadingContainer: {
     flex: 1,
     backgroundColor: quiet.canvas,

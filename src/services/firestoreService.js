@@ -58,7 +58,7 @@ export const getCoupon = async (id) => {
 };
 const identityId = async (uid, identity) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, JSON.stringify([uid, identity]));
 const duplicateError = (record) => {
-  const error = new Error(record.deletedAt ? "휴지통에 같은 쿠폰이 있습니다. 보관·복원에서 복원해 주세요." : "이미 같은 바코드·이벤트가 등록돼 있습니다.");
+  const error = new Error(record.deletedAt ? "휴지통에 같은 쿠폰이 있습니다. 보관 및 복원에서 복원해 주세요." : "이미 같은 바코드나 이벤트가 등록돼 있습니다.");
   error.code = "coupon/duplicate";
   return error;
 };
@@ -67,7 +67,7 @@ export const addCoupon = async (input, options = {}) => {
   const uid = requireUid();
   const scope = getWalletScope(uid);
   const data = normaliseCoupon(input);
-  if (!validImageOwner(data.image, scope)) throw new Error("다른 계정·쿠폰함의 원본 이미지입니다.");
+  if (!validImageOwner(data.image, scope)) throw new Error("다른 계정이나 쿠폰함의 원본 이미지입니다.");
   const identity = couponIdentity(data);
   const keyRef = keyRefFor(scope, await identityId(scope.walletId || uid, identity));
   assertScope(scope);
@@ -119,7 +119,7 @@ export const updateCoupon = async (id, patch, expectedRevision) => {
       throw conflictError();
     }
     const data = normaliseCoupon({ ...current, ...patch });
-    if (!validImageOwner(data.image, scope)) throw new Error("다른 계정·쿠폰함의 원본 이미지입니다.");
+    if (!validImageOwner(data.image, scope)) throw new Error("다른 계정이나 쿠폰함의 원본 이미지입니다.");
     if (all.some((c) => c.id !== id && couponIdentity(c) === couponIdentity(data))) {
       throw duplicateError({});
     }
@@ -171,7 +171,7 @@ export const restoreCouponVersion = async (id, version, expectedRevision) => {
   assertScope(scope);
   if (!snapshot.exists()) throw new Error("이전 버전을 찾을 수 없습니다.");
   const record = snapshot.data().record;
-  if (!belongsToScope(record, scope)) throw new Error("다른 계정·쿠폰함의 이력입니다.");
+  if (!belongsToScope(record, scope)) throw new Error("다른 계정이나 쿠폰함의 이력입니다.");
   // A pre-catalogue version must clear metadata added by a later revision.
   return updateCoupon(id, { ...record, catalogue: record.catalogue ?? null, deletedAt: record.deletedAt || null }, expectedRevision);
 };

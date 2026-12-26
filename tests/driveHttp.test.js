@@ -58,7 +58,7 @@ describe("Drive transport against a local HTTP fault server", () => {
   });
   test("conflicting content and corrupt downloads are never accepted", async () => {
     stored = true; wrongHash = true;
-    await expect(client.upload(expected, bytes, "original.png", "original")).rejects.toThrow("내용·위치");
+    await expect(client.upload(expected, bytes, "original.png", "original")).rejects.toThrow("내용이나 위치");
     wrongHash = false; corruptBytes = true;
     await expect(client.download(expected)).rejects.toThrow("내용 검증");
     expect(requests.some((item) => item.method === "PUT")).toBe(false);

@@ -15,7 +15,7 @@ export function normaliseCoupon(input) {
   const kind = input.kind || "voucher";
   if (!["voucher", "external"].includes(kind)) throw new Error("지원하지 않는 쿠폰 종류입니다.");
   const brand = typeof input.brand === "string" ? input.brand.trim() : "";
-  if (!brand || brand.length > 200) throw new Error("브랜드·상품명은 1~200자로 입력해 주세요.");
+  if (!brand || brand.length > 200) throw new Error("브랜드 또는 상품명은 1~200자로 입력해 주세요.");
   if (input.expiryDay && (typeof input.expiryDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.expiryDay))) throw new Error("만료일은 YYYY-MM-DD 형식으로 입력해 주세요.");
   const expiryDay = toDay(input.expiryDay || input.expiryDate);
   if ((input.expiryDay || input.expiryDate) && !expiryDay) throw new Error("유효한 만료일을 입력해 주세요 (YYYY-MM-DD).");

@@ -47,7 +47,7 @@ test("the owner can reveal a single-use invitation and open either wallet", asyn
 test("membership removal requires the visible confirmation and preserves data", async () => {
   await mount(); await act(async () => receive({ ...wallet, memberIds: ["owner", "guest"] }));
   expect(button("새 초대 코드 만들기")).toBeUndefined();
-  await act(async () => { button("공유·초대 해제").props.onPress(); await flush(); });
+  await act(async () => { button("공유 해제").props.onPress(); await flush(); });
   expect(service.removeWalletMember).not.toHaveBeenCalled();
   await act(async () => { button("확인").props.onPress(); await flush(); });
   expect(service.removeWalletMember).toHaveBeenCalledWith("shared");

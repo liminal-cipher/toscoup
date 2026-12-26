@@ -1,16 +1,22 @@
+import { useThemedStyles, useWalletPalette } from "../../components/WalletThemeContext";
 import React, { useRef, useState } from "react";
 import {
   View,
-  Text,
-  TextInput,
+  Image,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { loginUser, getAuthErrorMessage } from "../../services/authService";
 import { Alert } from "../../utils/feedback";
+import { WalletText as Text, WalletInput as TextInput } from "../../components/WalletTypography";
 
 export default function LoginScreen({ navigation }) {
+  const quiet = useWalletPalette();
+  const styles = useThemedStyles(makeStyles, quiet);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -38,13 +44,14 @@ export default function LoginScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <StatusBar barStyle="dark-content" backgroundColor={quiet.canvas} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
       <View style={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.logoBadge}>WalletSync</Text>
-          <Text style={styles.title}>내 쿠폰 지갑</Text>
-          <Text style={styles.subtitle}>로그인하여 보관 중인 쿠폰을 확인하세요.</Text>
+          <Image accessibilityIgnoresInvertColors accessible={false} source={require("../../../assets/splash-icon.png")} style={styles.brandIcon} />
+          <Text style={styles.logoBadge}>Tuck</Text>
+          <Text style={styles.title}>로그인</Text>
         </View>
 
         <View style={styles.form}>
@@ -53,7 +60,7 @@ export default function LoginScreen({ navigation }) {
             <TextInput
               style={styles.input}
               placeholder="example@email.com"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={quiet.muted}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -67,7 +74,7 @@ export default function LoginScreen({ navigation }) {
             <TextInput
               style={styles.input}
               placeholder="비밀번호 입력"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={quiet.muted}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
@@ -97,53 +104,50 @@ export default function LoginScreen({ navigation }) {
           </Text>
         </TouchableOpacity>
       </View>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (quiet) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
-    justifyContent: "center",
-    paddingHorizontal: 24,
+    backgroundColor: quiet.canvas,
   },
+  scrollContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 24 },
   content: {
     width: "100%",
+    maxWidth: 420, alignSelf: "center",
   },
   header: {
     alignItems: "center",
     marginBottom: 32,
   },
+  brandIcon: { width: 68, height: 68, borderRadius: 15, marginBottom: 10 },
   logoBadge: {
-    fontSize: 14,
+    fontSize: 25,
     fontWeight: "700",
-    color: "#6366F1",
-    letterSpacing: 1,
+    color: quiet.ink,
+    letterSpacing: 0,
     marginBottom: 6,
   },
   title: {
     fontSize: 28,
-    fontWeight: "800",
-    color: "#0F172A",
+    fontWeight: "700",
+    color: quiet.ink,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: "#64748B",
+    color: quiet.muted,
     textAlign: "center",
   },
   form: {
-    backgroundColor: "#FFF",
+    backgroundColor: quiet.surface,
     padding: 24,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
+    borderColor: quiet.border,
   },
   inputGroup: {
     marginBottom: 16,
@@ -151,36 +155,31 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#334155",
+    color: quiet.ink,
     marginBottom: 6,
   },
   input: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: quiet.canvas,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 10,
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    color: "#0F172A",
+    borderColor: quiet.border,
+    color: quiet.ink,
   },
   button: {
-    backgroundColor: "#6366F1",
+    backgroundColor: quiet.primary,
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 8,
-    shadowColor: "#6366F1",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   buttonText: {
-    color: "#FFF",
+    color: quiet.surface,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -189,11 +188,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   linkText: {
-    color: "#64748B",
+    color: quiet.muted,
     fontSize: 14,
   },
   linkHighlight: {
-    color: "#6366F1",
+    color: quiet.primary,
     fontWeight: "700",
   },
 });
