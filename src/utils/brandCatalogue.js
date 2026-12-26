@@ -9,7 +9,7 @@ export function validateBrandCatalogue(catalogue) {
   const ids = new Set();
   for (const brand of catalogue.brands) {
     if (ids.has(brand.id) || !brand.name || !Array.isArray(brand.aliases) ||
-        !["cafe", "retail", "bakery", "dessert"].includes(brand.category) || !["active", "retired"].includes(brand.state) ||
+        !["cafe", "retail", "bakery", "dessert", "convenience", "dining"].includes(brand.category) || !["active", "retired"].includes(brand.state) ||
         !["product", "monetary", "discount"].includes(brand.defaultBenefitType) ||
         !safeSourceUrl(brand.source?.url) || toDay(brand.source?.checkedOn) !== brand.source?.checkedOn || !Array.isArray(brand.products)) throw new Error("잘못된 브랜드 정보입니다.");
     ids.add(brand.id);

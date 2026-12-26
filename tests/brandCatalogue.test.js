@@ -7,8 +7,8 @@ const { toCsv, parseBackup } = require("../src/utils/backupData");
 const { catalogueDetailLines } = require("../src/utils/catalogueDisplay");
 const base = () => ({ brand: "", kind: "voucher", barcodeType: "code128", barcodeNumber: "00-12 34", expiryDay: "2027-01-01", isUsed: false, image: null });
 
-test("the offline catalogue validates all 17 separate identities and official source records", () => {
-  expect(catalogue.brands).toHaveLength(17);
+test("the offline catalogue validates all 39 separate identities and official source records", () => {
+  expect(catalogue.brands).toHaveLength(39);
   expect(validateBrandCatalogue(catalogue)).toBe(catalogue);
   expect(findBrand("compose").products).toEqual([]);
   expect(searchCatalogue("매머드").filter((item) => !item.product).map((item) => item.brand.id)).toEqual(expect.arrayContaining(["mammoth-coffee", "mammoth-express"]));
@@ -21,7 +21,15 @@ test.each(["폴바셋 룽고", "폴바셋룽고", "Paul Bassett Lungo", "ㅍㅂ�
   expect(searchCatalogue(query)).toEqual(expect.arrayContaining([expect.objectContaining({ brand: expect.objectContaining({ id: "paul-bassett" }), product: expect.objectContaining({ id: "lungo" }) })]));
 });
 test("category and favourite scopes do not leak other catalogue identities", () => {
-  expect(searchCatalogue("", { category: "retail" }).map((x) => x.brand.id)).toEqual(["daiso", "oliveyoung"]);
+  expect(searchCatalogue("", { category: "retail" }).map((x) => x.brand.id)).toEqual(["daiso", "oliveyoung", "emart", "emart-everyday"]);
+  expect(searchCatalogue("", { category: "convenience" }).map((x) => x.brand.id)).toEqual(["gs25", "cu", "seven-eleven", "emart24"]);
+  expect(searchCatalogue("", { category: "dining" })).toHaveLength(10);
+  expect(chooseCatalogue(base(), "emart").catalogue.benefitType).toBe("monetary");
+  expect(chooseCatalogue(base(), "emart-everyday").catalogue.benefitType).toBe("monetary");
+  expect(searchCatalogue("이마트에브리데이").map((x) => x.brand.id)).toEqual(["emart-everyday"]);
+  expect(searchCatalogue("이마트24").map((x) => x.brand.id)).toEqual(["emart24"]);
+  expect(chooseCatalogue(base(), "gs25").catalogue.benefitType).toBe("monetary");
+  expect(chooseCatalogue(base(), "dominos").catalogue.benefitType).toBe("product");
   expect(searchCatalogue("", { ids: ["paul-bassett"] }).map((x) => x.brand.id)).toEqual(["paul-bassett"]);
   expect(searchCatalogue("", { ids: [] })).toEqual([]);
   expect(searchCatalogue("없는브랜드")).toEqual([]);
@@ -90,9 +98,9 @@ test("reselecting the same item keeps historical reference prices; a custom sele
   expect(customProduct(form, "Another menu").catalogue.money).toMatchObject({ referencePrice: null, purchasePrice: 4000 });
   expect(catalogueDetailLines(form)).not.toContain(form.brand);
 });
-test("bundled identity assets match their official provenance hashes without modification", () => {
+test("bundled PNGs match their recorded official provenance and conversion hashes", () => {
   const sources = require("../assets/brands/sources.json");
-  expect(sources).toHaveLength(14);
+  expect(sources).toHaveLength(39);
   for (const item of sources) {
     expect(item.sourcePage).toMatch(/^https:\/\//); expect(item.assetUrl).toMatch(/^https:\/\//);
     expect(createHash("sha256").update(fs.readFileSync(path.join(__dirname, "..", item.file))).digest("hex")).toBe(item.sha256);
@@ -105,7 +113,7 @@ test("every icon reference resolves to a unique confined asset with dated HTTPS 
   expect(catalogue.version).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
   const releaseDate = catalogue.version.slice(0, 10);
   for (const item of sources) {
-    expect(item.file).toMatch(/^assets\/brands\/[a-z0-9-]+\.(png|gif)$/);
+    expect(item.file).toMatch(/^assets\/brands\/[a-z0-9-]+\.png$/);
     expect(item.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(item.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(item.checkedOn <= releaseDate).toBe(true);
@@ -115,7 +123,7 @@ test("every icon reference resolves to a unique confined asset with dated HTTPS 
     }
   }
   for (const brand of catalogue.brands) {
-    if (brand.iconId) expect(icons.has(brand.iconId)).toBe(true);
+    expect(icons.has(brand.iconId)).toBe(true);
     expect(brand.source.checkedOn <= releaseDate).toBe(true);
   }
 });

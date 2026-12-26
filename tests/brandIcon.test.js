@@ -19,8 +19,24 @@ test("a white-on-transparent logo keeps its source background, and its text fall
   await act(async () => { renderer = create(React.createElement(BrandIcon, { brand: { name: "뚜레쥬르", iconId: "tous-les-jours" } })); });
   expect(tile()).toBe("#153A25");
   await act(async () => { renderer.root.findByType("Image").props.onError(); });
-  expect(tile()).toBe("#FFF");
+  expect(tile()).toBe("transparent");
   await act(async () => { renderer.update(React.createElement(BrandIcon, { brand: { name: "스타벅스", iconId: "starbucks" } })); });
-  expect(tile()).toBe("#FFF");
+  expect(tile()).toBe("transparent");
+  await act(async () => { renderer.unmount(); });
+});
+
+test("every catalogue brand has a bundled image with no artificial white tile", async () => {
+  const { brands } = require("../src/data/brandCatalogue");
+  let renderer;
+  for (const brand of brands) {
+    await act(async () => {
+      const el = React.createElement(BrandIcon, { brand });
+      if (renderer) renderer.update(el); else renderer = create(el);
+    });
+    expect(renderer.root.findAllByType("Image")).toHaveLength(1);
+    expect(renderer.root.findByType("View").props.style.backgroundColor).toBe(
+      brand.iconId === "tous-les-jours" ? "#153A25" : "transparent"
+    );
+  }
   await act(async () => { renderer.unmount(); });
 });
