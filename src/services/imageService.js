@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Crypto from "expo-crypto";
-import { getStorage, ref, uploadString, getMetadata, getBytes } from "firebase/storage";
+import { getStorage, ref, uploadString, uploadBytes, getMetadata, getBytes } from "firebase/storage";
 import { auth } from "./firebase";
 import { validateImage } from "../utils/couponModel";
 import { MAX_IMAGE_BYTES, originalByteLength } from "../utils/inputLimits";
@@ -117,6 +117,27 @@ async function matchesDriveCopy(image, uri) {
   try { const bytes = imageBytes(uri); return bytes.length === image.drive.size && await bytesHash(bytes) === image.drive.sha256; }
   catch { return false; }
 }
+// Only expose bounded, non-sensitive error categories; never a raw URL,
+// request body, voucher identifier or auth token.
+function readNativeBlob(uri) {
+  // RN can fetch a local file as a native Blob, but cannot construct a Blob
+  // from an ArrayBufferView. Firebase uploadString internally does the latter.
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("GET", uri, true);
+    request.responseType = "blob";
+    request.timeout = 15000;
+    request.onload = () => request.status === 200 && request.response
+      ? resolve(request.response) : reject(Object.assign(new Error("원본을 읽지 못했습니다."), {code:"original/native-read-failed"}));
+    request.onerror = request.ontimeout = request.onabort = () => reject(Object.assign(new Error("원본을 읽지 못했습니다."), {code:"original/native-read-failed"}));
+    request.send();
+  });
+}
+function localOnlyResult(image, error) {
+  const code = typeof error?.code === "string" && /^(?:storage\/[a-z-]{1,48}|original\/native-read-failed)$/.test(error.code)
+    ? error.code : "original/upload-failed";
+  return { image, localOnly: true, failureCode: code };
+}
 export async function uploadOriginal(image) {
   if (!image) return { image: null, localOnly: false };
   requireImage(image);
@@ -127,7 +148,7 @@ export async function uploadOriginal(image) {
       const dataUri = await imageDataUri(image); assertWalletScope(scope);
       const drive = await uploadDriveOriginal(image, dataUri); requireImage(image); assertWalletScope(scope);
       return { image: { ...image, cloudPath: null, drive }, localOnly: false };
-    } catch { return { image, localOnly: true }; }
+    } catch (error) { return localOnlyResult(image, error); }
   }
   if (image.cloudPath) return { image, localOnly: false };
   try {
@@ -135,7 +156,7 @@ export async function uploadOriginal(image) {
     const cloudPath = `originals/${auth.currentUser.uid}/${image.id}`;
     const dataUri = await imageDataUri(image);
     requireImage(image);
-    originalByteLength(dataUri);
+    const size = originalByteLength(dataUri);
     const sha256 = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, dataUri);
     assertWalletScope(scope);
     const storage = getStorage();
@@ -150,11 +171,20 @@ export async function uploadOriginal(image) {
       if (existing.customMetadata?.sha256 !== sha256) throw new Error("원본 이미지 내용이 다릅니다.");
     } else {
       requireImage(image);
-      await uploadString(target, dataUri, "data_url", { contentType: image.mime, customMetadata: { sha256 } });
+      const metadata = { contentType: image.mime, customMetadata: { sha256 } };
+      if (Platform.OS === "web") await uploadString(target, dataUri, "data_url", metadata);
+      else {
+        const blob = await readNativeBlob(localUri(image));
+        try {
+          requireImage(image); assertWalletScope(scope);
+          if (!(blob instanceof Blob) || blob.size !== size) throw Object.assign(new Error("원본을 읽지 못했습니다."), {code:"original/native-read-failed"});
+          await uploadBytes(target, blob, metadata);
+        } finally { blob.close?.(); }
+      }
     }
     assertWalletScope(scope);
     return { image: { ...image, cloudPath }, localOnly: false };
-  } catch { return { image, localOnly: true }; }
+  } catch (error) { return localOnlyResult(image, error); }
 }
 export async function importImage(dataUri) {
   originalByteLength(dataUri);
