@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { useFonts } from "expo-font";
 import { WalletFontContext } from "./src/components/WalletTypography";
+import WalletDialogProvider from "./src/components/WalletDialogProvider";
 import WalletThemeProvider from "./src/components/WalletThemeProvider";
 import { useWalletTheme, useThemedStyles } from "./src/components/WalletThemeContext";
 import AppearanceScreen from "./src/screens/home/AppearanceScreen";
@@ -73,6 +74,7 @@ function WalletApp() {
 
   return (
     <WalletFontContext.Provider value={fontsLoaded}>
+    <WalletDialogProvider>
     <NavigationContainer theme={navigationTheme}>
       {user ? (
         <Stack.Navigator key={`${user.uid}:${scope.walletId || "personal"}:${scope.generation}`}>
@@ -108,6 +110,7 @@ function WalletApp() {
         </Stack.Navigator>
       )}
     </NavigationContainer>
+    </WalletDialogProvider>
     </WalletFontContext.Provider>
   );
 }

@@ -1,7 +1,13 @@
 import { Alert as NativeAlert, Platform } from "react-native";
 
+let present = null;
+export function registerFeedbackPresenter(callback) {
+  present = callback;
+  return () => { if (present === callback) present = null; };
+}
 export const Alert = {
   alert(title, message = "", buttons) {
+    if (present) { present({ title, message, buttons }); return; }
     if (Platform.OS !== "web") return NativeAlert.alert(title, message, buttons);
     if (!buttons || buttons.length < 2) { window.alert(`${title}\n\n${message}`); buttons?.[0]?.onPress?.(); return; }
     const action = buttons.find((button) => button.style !== "cancel");
