@@ -1,6 +1,7 @@
 # Include only the source and configuration needed for the Android preview.
 /*
 !/.easignore
+!/.gitignore
 !/App.js
 !/index.js
 !/app.json
